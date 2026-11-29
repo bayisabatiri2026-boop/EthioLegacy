@@ -2,7 +2,8 @@ ETHIOLEGACY — TWO-SITE DEPLOYMENT PACKAGE
 
 PACKAGE STRUCTURE
 - index.html, logo.png: public landing website for www.ethiolegacy.com
-- web/: full browser app for web.ethiolegacy.com
+- web/: separate copy of the browser app, for a future web.ethiolegacy.com deployment
+- The public landing page Open Web App button is set to the existing GitHub Pages app: https://bayisabatiri2026-boop.github.io/EthioLegacy/
 
 IMPORTANT
 1. This package uses the supplied current index.html as web/index.html. The app itself has no added landing-page buttons.
@@ -12,7 +13,7 @@ IMPORTANT
 
 HOSTING / DOMAINS
 - Deploy the CONTENTS of this package's root folder to the hosting site assigned to www.ethiolegacy.com.
-- Deploy the CONTENTS of the web/ folder to a separate hosting site assigned to web.ethiolegacy.com.
+- Do not upload the web/ folder over your existing GitHub Pages root. Keep the current GitHub Pages app unchanged. Only deploy web/ to web.ethiolegacy.com if you intentionally configure that separate app host later.
 - Configure DNS records at your domain provider to match the two hosting providers' instructions. Do not point both subdomains to the same site unless your host is configured to route them separately.
 - Enable HTTPS for both domains. Service workers and many browser permissions require HTTPS.
 
