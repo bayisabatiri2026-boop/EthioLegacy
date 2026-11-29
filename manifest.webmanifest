@@ -1,16 +1,11 @@
 {
   "name": "EthioLegacy",
   "short_name": "EthioLegacy",
-  "start_url": "./",
+  "description": "Connect, communicate and explore worldwide.",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#6f172c",
+  "background_color": "#fffaf2",
   "theme_color": "#6f172c",
-  "icons": [
-    {
-      "src": "./logo.png",
-      "sizes": "1024x1024",
-      "type": "image/png",
-      "purpose": "any maskable"
-    }
-  ]
+  "icons": [{"src":"./logo.png","sizes":"any","type":"image/png","purpose":"any maskable"}]
 }
