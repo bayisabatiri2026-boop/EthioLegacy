@@ -1,32 +1,26 @@
-ETHIOLEGACY PUBLIC LANDING PAGE
-================================
+ETHIOLEGACY — TWO-SITE DEPLOYMENT PACKAGE
 
-FILES
-- index.html  : public information / landing page
-- logo.png    : supplied EthioLegacy logo
-
-INTENDED HOSTING
-- Deploy the contents of this folder to the hosting project for www.ethiolegacy.com.
-- Keep the full browser application separate at web.ethiolegacy.com.
-- This package does not include or modify the messaging app source.
-
-LINKS ALREADY SET
-- Web app: https://web.ethiolegacy.com/
-- Android releases: https://github.com/bayisabatiri2026-boop/EthioLegacy/releases/latest
-
-BEFORE PUBLIC LAUNCH
-1. Register and own ethiolegacy.com.
-2. Connect www.ethiolegacy.com to the landing-page hosting provider.
-3. Connect web.ethiolegacy.com to the separate web-app hosting project.
-4. Configure DNS and HTTPS at the hosting/DNS provider.
-5. Publish an actual Android APK release if you want the Android button to lead to a downloadable build.
-6. Replace the visible contact placeholder with an official support email or contact method.
-7. Write and review a privacy policy based on the real Firebase/app data practices.
-8. Write and review terms of use.
-9. Verify that the web app, Android release link, and all content work before announcing launch.
+PACKAGE STRUCTURE
+- index.html, logo.png: public landing website for www.ethiolegacy.com
+- web/: full browser app for web.ethiolegacy.com
 
 IMPORTANT
-- The domain has not been purchased or connected as part of this work.
-- This page is not published by this package creation.
-- The app's capabilities are described as project features/intent; the page notes that availability depends on the published app version.
-- No privacy, legal, contact, hosting, DNS, Firebase, or app functionality claims have been independently verified.
+1. This package uses the supplied current index.html as web/index.html. The app itself has no added landing-page buttons.
+2. Keep your existing Android APK project/build separate. This package does not replace Android native files, permissions, plugins, or APK configuration.
+3. Both web and Android app use the Firebase configuration already present in the supplied HTML. Ensure Firebase Authentication authorized domains include web.ethiolegacy.com and any other domain you use. Review Firestore and Storage security rules before public launch.
+4. The APK download button points to the GitHub Releases latest page. Publish an APK release there before sharing that button.
+
+HOSTING / DOMAINS
+- Deploy the CONTENTS of this package's root folder to the hosting site assigned to www.ethiolegacy.com.
+- Deploy the CONTENTS of the web/ folder to a separate hosting site assigned to web.ethiolegacy.com.
+- Configure DNS records at your domain provider to match the two hosting providers' instructions. Do not point both subdomains to the same site unless your host is configured to route them separately.
+- Enable HTTPS for both domains. Service workers and many browser permissions require HTTPS.
+
+BEFORE LAUNCH
+- Add web.ethiolegacy.com to Firebase Authentication > Settings > Authorized domains.
+- Verify Firestore and Storage rules, email/phone sign-in methods, and any required redirect settings.
+- Test registration, login, invitation flow, chat, file/photo upload, voice/video calls, and mobile browser behavior using real accounts and devices.
+- Confirm that the latest GitHub Release contains the intended APK.
+
+LIMITATIONS / TEST STATUS
+This is a static packaging step only. DNS, hosting, Firebase access, authentication, chat, calls, notifications, media upload, offline behavior, and APK installation have not been tested from this package. The service worker provides a basic app-shell cache, not guaranteed full offline operation.
