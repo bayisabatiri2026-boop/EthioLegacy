@@ -874,33 +874,6 @@ const firebaseConfig = {
 
   const NativePermissions = registerPlugin("NativePermissions");
 
-  // Permissions button handler: Android native requests, browser fallback.
-  window.requestAppPermissions = async function () {
-    const isNative = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
-    const results = {};
-    try {
-      if (isNative) {
-        const state = await NativePermissions.requestAll();
-        Object.assign(results, state || {});
-      } else {
-        if ('Notification' in window) {
-          if (Notification.permission === 'default') await Notification.requestPermission();
-          results.notifications = Notification.permission;
-        } else results.notifications = 'unsupported';
-        if (navigator.mediaDevices?.getUserMedia) {
-          try { const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true }); stream.getTracks().forEach(t => t.stop()); results.camera = 'granted'; results.microphone = 'granted'; }
-          catch (err) { results.camera = err?.name || 'denied'; results.microphone = err?.name || 'denied'; }
-        } else { results.camera = 'unsupported'; results.microphone = 'unsupported'; }
-      }
-      const summary = ['camera','microphone','notifications'].map(k => k + ': ' + (results[k] || 'not reported')).join('\n');
-      alert('EthioLegacy permission status\n\n' + summary + (isNative ? '' : '\n\nFor browser permissions, use your browser site settings if access was denied.'));
-    } catch (err) {
-      console.error('EthioLegacy permission request failed:', err);
-      alert('Could not request all permissions. Open Android Settings > Apps > EthioLegacy > Permissions and allow the required access.');
-    }
-  };
-
-
   window.uploadProfilePhoto=async(event)=>{
     const file=event.target.files?.[0];
     if(!file||!currentUser)return;
@@ -1857,7 +1830,7 @@ function findEthioLegacyContact(contact) {
 
 // Always share the public GitHub Pages address. In an installed Capacitor APK,
 // location.origin can be https://localhost, which is reachable only on that phone.
-const ETHIOLEGACY_PUBLIC_URL = 'https://web.ethiolegacy.com/';
+const ETHIOLEGACY_PUBLIC_URL = 'https://bayisabatiri2026-boop.github.io/EthioLegacy/';
 
 function buildEthioLegacyInviteUrl(inviterUid, group) {
   if (!inviterUid) return '';
@@ -2391,6 +2364,11 @@ window.saveNewContact = async () => {
   let remoteDescriptionReady = false;
   let pendingRemoteCandidates = [];
   let endingCall = false;
+  let callTimeoutTimer = null, disconnectGraceTimer = null;
+  function clearCallRecoveryTimers() {
+    if (callTimeoutTimer) clearTimeout(callTimeoutTimer); callTimeoutTimer = null;
+    if (disconnectGraceTimer) clearTimeout(disconnectGraceTimer); disconnectGraceTimer = null;
+  }
 
   let callTimerInterval = null, callSeconds = 0;
   function startCallTimer() {
@@ -2506,14 +2484,17 @@ window.saveNewContact = async () => {
       const state = pc.connectionState;
       const status = document.getElementById('activeCallStatus');
       if (state === 'connected') {
+        clearCallRecoveryTimers();
         stopRingtone(); if (status) status.textContent = 'Connected';
         if (!callTimerInterval) startCallTimer();
       } else if (state === 'connecting') {
         if (status) status.textContent = 'Connecting…';
       } else if (state === 'failed') {
         callError('Connection failed. Check internet and TURN server credentials.');
+        window.endCall();
       } else if (state === 'disconnected') {
         if (status) status.textContent = 'Reconnecting…';
+        if (!disconnectGraceTimer) disconnectGraceTimer = setTimeout(() => { if (pc && pc.connectionState !== 'connected') window.endCall(); }, 20000);
       }
     };
     pc.oniceconnectionstatechange = () => {
@@ -2577,6 +2558,7 @@ window.saveNewContact = async () => {
         callerPhotoURL: currentUser.photoURL || '', receiverId: currentPartner,
         type, status: 'ringing', offer: { type: offer.type, sdp: offer.sdp }, createdAt: serverTimestamp()
       });
+      callTimeoutTimer = setTimeout(() => { if (pc && pc.connectionState !== 'connected') { toast('No answer. Ending the call.'); window.endCall(); } }, 45000);
 
       const profile = await getPartnerProfile(currentPartner);
       document.getElementById('activeCallName').textContent = partnerName;
@@ -2647,7 +2629,9 @@ window.saveNewContact = async () => {
       if (!snap.exists()) throw new Error('The caller ended or cancelled this call.');
       const callData = snap.data();
       if (callData.status !== 'ringing' || !callData.offer) throw new Error('This call is no longer ringing.');
-      const isVideo = forceVideo || callData.type === 'video';
+      // The caller's offer determines negotiated media. An audio-only offer cannot
+      // be upgraded by simply requesting camera access on the answering device.
+      const isVideo = callData.type === 'video';
       localStream = await setupMedia(isVideo);
       pc = new RTCPeerConnection(servers);
       remoteDescriptionReady = false; pendingRemoteCandidates = [];
@@ -2695,6 +2679,7 @@ window.saveNewContact = async () => {
   window.endCall = async (remoteEnded = false) => {
     if (endingCall) return;
     endingCall = true;
+    clearCallRecoveryTimers();
     stopRingtone(); stopCallTimer();
     document.getElementById('incomingCallModal').classList.remove('active');
     const id = currentCallDocId;
