@@ -739,7 +739,7 @@
   import { registerPlugin } from "https://esm.sh/@capacitor/core@7.4.3";
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
   import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged, updateProfile, updatePassword, reauthenticateWithCredential, EmailAuthProvider } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
-  import { getFirestore, collection, doc, setDoc, getDoc, getDocs, query, where, orderBy, onSnapshot, addDoc, deleteDoc, updateDoc, arrayUnion, arrayRemove, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+  import { getFirestore, collection, doc, setDoc, getDoc, getDocs, query, where, orderBy, limit, onSnapshot, addDoc, deleteDoc, updateDoc, arrayUnion, arrayRemove, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
   import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-storage.js";
   // For Firebase JS SDK v7.20.0 and later, measurementId is optional
 const firebaseConfig = {
@@ -811,6 +811,31 @@ const firebaseConfig = {
   window.showNotifications=()=>{document.getElementById('notificationPanel').classList.toggle('open');renderNotifications();};
   window.closeNotifications=()=>document.getElementById('notificationPanel').classList.remove('open');
   function renderNotifications(){const box=document.getElementById('notificationList');if(!box)return;box.innerHTML=notifications.length?notifications.map(n=>`<div class="notification-entry"><b>${escapeHTML(n.title)}</b><div>${escapeHTML(n.body||'')}</div><small class="muted">${n.time}</small></div>`).join(''):'<p class="muted">You’re all caught up.</p>';}
+
+  // Broadcast new registrations to every already-registered member.
+  let memberNoticeUnsub = null;
+  function listenForNewMemberNotices(user) {
+    if (memberNoticeUnsub) { memberNoticeUnsub(); memberNoticeUnsub = null; }
+    if (!user) return;
+    const q = query(collection(db, 'memberAnnouncements'), orderBy('createdAt', 'desc'), limit(30));
+    memberNoticeUnsub = onSnapshot(q, (snap) => {
+      snap.docChanges().forEach((change) => {
+        if (change.type !== 'added') return;
+        const item = change.doc.data();
+        // The newly registered account is not an existing member; notify everyone else.
+        if (!item.userId || item.userId === user.uid) return;
+        const key = 'member:' + change.doc.id;
+        if (notifications.some(n => n.id === key)) return;
+        notifications.unshift({ id:key, title:'New EthioLegacy member', body:(item.displayName || 'A new member') + ' has joined EthioLegacy.', time:item.createdAt?.toDate ? item.createdAt.toDate().toLocaleString() : 'Just now' });
+        notifications = notifications.slice(0, 40);
+        renderNotifications();
+        toast('New EthioLegacy member: ' + (item.displayName || 'A new member'));
+        if ('Notification' in window && Notification.permission === 'granted' && document.visibilityState !== 'visible') {
+          try { new Notification('New EthioLegacy member', { body:(item.displayName || 'A new member') + ' has joined EthioLegacy.', icon:'./logo.png' }); } catch(e) {}
+        }
+      });
+    }, (error) => console.error('Member announcement listener failed:', error));
+  }
   function escapeHTML(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 
   window.openSettings=()=>{
@@ -1082,6 +1107,18 @@ const firebaseConfig = {
           toast('Account created. Profile sync needs a Firestore rules check.');
         }
 
+        // Publish a registration announcement so existing members can see it in-app.
+        try {
+          await addDoc(collection(db, 'memberAnnouncements'), {
+            userId: cred.user.uid,
+            displayName: name,
+            createdAt: serverTimestamp()
+          });
+        } catch (announcementError) {
+          console.error('New-member announcement failed:', announcementError);
+          toast('Account created, but member notification could not be published. Check Firestore rules.');
+        }
+
         if (validInviterUid) {
           try {
             const inviterProfileRef = doc(db, 'users', validInviterUid);
@@ -1141,6 +1178,7 @@ const firebaseConfig = {
     if(localStorage.getItem('ethiolegacy_language_selected')!=='yes') return;
     if (user) {
   currentUser = user;
+  listenForNewMemberNotices(user);
   restoreDeviceContacts();
   
   // Restore the signed-in user's screen immediately after Firebase confirms the session.
@@ -1160,6 +1198,7 @@ const firebaseConfig = {
   }
       const savedLang=localStorage.getItem('ethiolegacy_language')||'en';const langSelect=document.getElementById('appLanguage');if(langSelect)langSelect.value=savedLang;const loginLang=document.querySelector('.language-row select');if(loginLang)loginLang.value=savedLang;changeLanguage(savedLang);
     } else {
+      if (memberNoticeUnsub) { memberNoticeUnsub(); memberNoticeUnsub = null; }
       if (friendsLiveUnsub) { friendsLiveUnsub(); friendsLiveUnsub = null; }
       if(statusLiveUnsub){statusLiveUnsub();statusLiveUnsub=null;}
       if(channelLiveUnsub){channelLiveUnsub();channelLiveUnsub=null;}
