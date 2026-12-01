@@ -426,6 +426,7 @@
           <button role="menuitem" onclick="menuLinkedDevices()">📱 Linked devices</button>
           <button role="menuitem" onclick="menuStarred()">⭐ Starred</button>
           <button role="menuitem" onclick="menuReadAll()">✓ Read all</button>
+          <button role="menuitem" onclick="menuNotifications()">🔔 Notifications</button>
           <button role="menuitem" onclick="menuSettings()">⚙️ Settings</button>
           <button role="menuitem" onclick="menuSwitchAccount()">⇄ Switch account</button>
         </div>
@@ -2981,8 +2982,26 @@ window.saveNewContact = async () => {
     },e=>{console.error(e);box.innerHTML='<div class="empty-state">Channels could not load. Check Firestore rules.</div>';});
   }
   function loadUpdates(){loadStatuses();loadChannels();}
-  window.toggleHeaderMoreMenu=()=>document.getElementById('headerMoreMenu')?.classList.toggle('open');
-  window.closeHeaderMoreMenu=()=>document.getElementById('headerMoreMenu')?.classList.remove('open');
+  window.toggleHeaderMoreMenu=()=>{
+    const menu=document.getElementById('headerMoreMenu');
+    const trigger=document.querySelector('.header-more-trigger');
+    if(!menu)return;
+    const opening=!menu.classList.contains('open');
+    menu.classList.toggle('open',opening);
+    if(trigger)trigger.setAttribute('aria-expanded',String(opening));
+  };
+  window.closeHeaderMoreMenu=()=>{
+    document.getElementById('headerMoreMenu')?.classList.remove('open');
+    document.querySelector('.header-more-trigger')?.setAttribute('aria-expanded','false');
+  };
+  window.menuNotifications=()=>{
+    closeHeaderMoreMenu();
+    if(!currentUser){toast('Please sign in first.');return;}
+    const panel=document.getElementById('notificationPanel');
+    if(!panel){toast('Notifications panel is missing.');return;}
+    panel.classList.add('open');
+    renderNotifications();
+  };
   window.menuNewGroup=()=>{
     window.__returnToMoreMenu=true;
     closeHeaderMoreMenu();
