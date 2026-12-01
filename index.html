@@ -2114,7 +2114,7 @@ window.saveNewContact = async () => {
   const safeName = escapeHTML(m.attachmentName || 'Attachment');
   let attachmentHtml = '';
   if (m.attachmentUrl) {
-    if (m.attachmentKind === 'image') attachmentHtml = `<div class="attachment-card"><a href="${safeUrl}" target="_blank" rel="noopener"><img src="${safeUrl}" alt="${safeName}" style="display:block;max-width:220px;max-height:220px;object-fit:contain;border-radius:8px;"><small>📷 ${safeName} · Open image</small></a></div>`;
+    if (m.attachmentKind === 'image') attachmentHtml = `<div class="attachment-card"><a href="${safeUrl}" target="_blank" rel="noopener"><img src="${safeUrl}" alt="${safeName}" loading="lazy" onerror="this.style.display='none';this.parentElement.insertAdjacentHTML('beforeend','<small>Image could not be loaded. Check Storage access.</small>');" style="display:block;width:auto;max-width:min(260px,65vw);max-height:300px;object-fit:cover;border-radius:8px;"><small>📷 ${safeName} · Open image</small></a></div>`;
     else if (m.attachmentKind === 'video') attachmentHtml = `<div class="attachment-card" style="display:block;"><video src="${safeUrl}" controls playsinline style="display:block;width:100%;max-width:240px;border-radius:8px;"></video><a href="${safeUrl}" download="${safeName}" target="_blank" rel="noopener">⬇️ ${safeName}</a></div>`;
     else if (m.attachmentKind === 'audio') attachmentHtml = `<div class="attachment-card" style="display:block;"><div>🎵 ${safeName}</div><audio src="${safeUrl}" controls style="width:100%;max-width:240px;margin:6px 0;"></audio><a href="${safeUrl}" download="${safeName}" target="_blank" rel="noopener">⬇️ Download audio</a></div>`;
     else attachmentHtml = `<div class="attachment-card"><span style="font-size:26px;">📄</span><div><a href="${safeUrl}" download="${safeName}" target="_blank" rel="noopener">${safeName}</a><small>Tap to download or open</small></div></div>`;
@@ -2231,28 +2231,39 @@ window.saveNewContact = async () => {
     });
   };
   window.handleFileAttach = async (event) => {
-  const file = event.target.files?.[0];
-  if (!file || !currentUser || !currentChatId) return;
-  if (file.size > 25 * 1024 * 1024) return toast('File too large (max 25MB).');
-  try {
-    toast('Uploading...');
-    const path = `chatFiles/${currentChatId}/${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g,'_')}`;
-    const storageRef = ref(storage, path);
-    await uploadBytes(storageRef, file);
-    const url = await getDownloadURL(storageRef);
-
-    let kind = 'file';
-    if (file.type.startsWith('image/')) kind = 'image';
-    else if (file.type.startsWith('video/')) kind = 'video';
-    else if (file.type.startsWith('audio/')) kind = 'audio';
-
-    await addDoc(collection(db, "chats", currentChatId, "messages"), {
-      senderId: currentUser.uid, senderName: currentUser.displayName, text: '',
-      attachmentUrl: url, attachmentKind: kind, attachmentName: file.name, storagePath: path, attachmentSize: file.size, timestamp: serverTimestamp()
-    });
-    event.target.value = '';
-  } catch (e) { console.error('Chat attachment upload failed:', e); toast('Upload failed. Check Firebase Storage rules and internet connection.'); }
-  finally { event.target.value = ''; }
+  const picker = event.target;
+  const files = Array.from(picker.files || []);
+  if (!files.length) return;
+  if (!currentUser || !currentChatId) { toast('Open a chat before attaching files.'); picker.value=''; return; }
+  // Process every selected file (the Gallery picker supports multiple selections).
+  for (const file of files) {
+    if (file.size > 25 * 1024 * 1024) { toast(`${file.name} is too large. Maximum size is 25MB.`); continue; }
+    try {
+      toast(`Uploading ${file.name}…`);
+      const safeFileName = file.name.replace(/[^a-zA-Z0-9._-]/g,'_');
+      const path = `chatFiles/${currentChatId}/${currentUser.uid}_${Date.now()}_${safeFileName}`;
+      const storageRef = ref(storage, path);
+      const metadata = file.type ? { contentType: file.type } : undefined;
+      await uploadBytes(storageRef, file, metadata);
+      const url = await getDownloadURL(storageRef);
+      let kind = 'file';
+      if (file.type.startsWith('image/')) kind = 'image';
+      else if (file.type.startsWith('video/')) kind = 'video';
+      else if (file.type.startsWith('audio/')) kind = 'audio';
+      await addDoc(collection(db, 'chats', currentChatId, 'messages'), {
+        senderId: currentUser.uid,
+        senderName: currentUser.displayName || 'Member',
+        text: '', attachmentUrl: url, attachmentKind: kind,
+        attachmentName: file.name, storagePath: path, attachmentSize: file.size,
+        attachmentMimeType: file.type || 'application/octet-stream',
+        timestamp: serverTimestamp()
+      });
+    } catch (e) {
+      console.error('Chat attachment upload failed:', file.name, e);
+      toast(`Could not send ${file.name}. Check Firebase Storage and Firestore rules, then try again.`);
+    }
+  }
+  picker.value = '';
 };
 
 
