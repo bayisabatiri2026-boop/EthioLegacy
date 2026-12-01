@@ -812,19 +812,21 @@ const firebaseConfig = {
   const tabNoticeCounts={chats:0,calls:0,special:0,communities:0};
   function updateTabNoticeBadges(){const ids={chats:'chatsTabBadge',calls:'callsTabBadge',special:'specialTabBadge',communities:'communitiesTabBadge'};Object.entries(ids).forEach(([key,id])=>{const el=document.getElementById(id);if(!el)return;const count=tabNoticeCounts[key]||0;el.textContent=count>99?'99+':String(count);el.style.display=count?'inline-flex':'none';});}
   function pushNotice(title,body){notifications.unshift({title,body,time:new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})});notifications=notifications.slice(0,40);const text=(String(title)+' '+String(body||'')).toLowerCase();const bucket=/call|ring|missed|voice|video/.test(text)?'calls':/communit|community/.test(text)?'communities':/special group|love group|family group|friend group|classmate/.test(text)?'special':'chats';tabNoticeCounts[bucket]=(tabNoticeCounts[bucket]||0)+1;updateTabNoticeBadges();renderNotifications();toast(title+(body?': '+body:''));if('Notification' in window && Notification.permission==='granted' && document.visibilityState!=='visible'){try{new Notification(title,{body,icon:'./logo.png'});}catch(e){}}}
-  window.showNotifications=()=>{document.getElementById('notificationPanel').classList.toggle('open');renderNotifications();renderMemberRequests();};
+  window.showNotifications=()=>{document.getElementById('notificationPanel').classList.toggle('open');renderNotifications();};
   window.closeNotifications=()=>document.getElementById('notificationPanel').classList.remove('open');
-  function renderNotifications(){const box=document.getElementById('notificationList');if(!box)return;box.innerHTML=notifications.length?notifications.map(n=>`<div class="notification-entry"><b>${escapeHTML(n.title)}</b><div>${escapeHTML(n.body||'')}</div><small class="muted">${n.time}</small></div>`).join(''):'<p class="muted">You’re all caught up.</p>';}
 
   let memberRequestsUnsub = null;
   let memberRequestsCache = [];
-  function renderMemberRequests(){
-    const box=document.getElementById('notificationList'); if(!box)return;
+  let memberRequestsFirstSnapshot = true;
+  function renderNotifications(){
+    const box=document.getElementById('notificationList');if(!box)return;
     const pending=memberRequestsCache.filter(r=>r.status==='pending');
-    const badge=document.getElementById('memberRequestBadge'); if(badge)badge.textContent=pending.length?`(${pending.length})`:'';
-    const rows=pending.map(r=>`<div class="notification-entry" style="padding:12px;border-bottom:1px solid #eee"><b>${escapeHTML(r.newUserName||'New EthioLegacy member')}</b><div>Wants to connect with you.</div><div style="display:flex;gap:8px;margin-top:10px"><button class="contact-action" onclick="answerMemberRequest('${escapeHTML(r.requestId)}','accept')">Accept</button><button class="contact-action" style="background:#b42318" onclick="answerMemberRequest('${escapeHTML(r.requestId)}','reject')">Reject</button></div></div>`).join('');
-    box.innerHTML=rows || '<p class="muted" style="padding:16px">No pending new member requests.</p>';
+    const badge=document.getElementById('memberRequestBadge');if(badge)badge.textContent=pending.length?`(${pending.length})`:'';
+    const noticeRows=notifications.map(n=>`<div class="notification-entry"><b>${escapeHTML(n.title)}</b><div>${escapeHTML(n.body||'')}</div><small class="muted">${escapeHTML(n.time||'')}</small></div>`).join('');
+    const requestRows=pending.map(r=>`<div class="notification-entry" style="padding:12px;border-bottom:1px solid #eee"><b>${escapeHTML(r.newUserName||'New EthioLegacy member')}</b><div>New member request — connect with this member?</div><div style="display:flex;gap:8px;margin-top:10px"><button class="contact-action" onclick="answerMemberRequest('${escapeHTML(r.requestId)}','accept')">Accept</button><button class="contact-action" style="background:#b42318" onclick="answerMemberRequest('${escapeHTML(r.requestId)}','reject')">Reject</button></div></div>`).join('');
+    box.innerHTML=(requestRows+noticeRows)||'<p class="muted" style="padding:16px">You’re all caught up.</p>';
   }
+  function renderMemberRequests(){renderNotifications();}
   window.answerMemberRequest=async(requestId,decision)=>{
     if(!currentUser)return;
     try{await respondToMemberRequest({requestId,decision});toast(decision==='accept'?'Member added to your Chats.':'Request rejected.');}
@@ -833,10 +835,18 @@ const firebaseConfig = {
   function listenForMemberRequests(){
     if(memberRequestsUnsub){memberRequestsUnsub();memberRequestsUnsub=null;}
     if(!currentUser)return;
+    memberRequestsFirstSnapshot=true;
     memberRequestsUnsub=onSnapshot(collection(db,'users',currentUser.uid,'memberRequests'),snap=>{
+      snap.docChanges().forEach(change=>{
+        if(change.type==='added'&&!memberRequestsFirstSnapshot){
+          const request=change.doc.data()||{};
+          if(request.status==='pending')pushNotice('New member request',`${request.newUserName||'A new member'} wants to connect with you.`);
+        }
+      });
       memberRequestsCache=snap.docs.map(d=>({requestId:d.id,...d.data()}));
-      renderMemberRequests();
-    },e=>console.error('Member request listener:',e));
+      memberRequestsFirstSnapshot=false;
+      renderNotifications();
+    },e=>{console.error('Member request listener:',e);toast('Member requests could not load. Check connection or Firestore rules.');});
   }
   function escapeHTML(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 
