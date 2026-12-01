@@ -2364,24 +2364,32 @@ window.saveNewContact = async () => {
   let remoteDescriptionReady = false;
   let pendingRemoteCandidates = [];
   let endingCall = false;
+  let outgoingNoAnswerTimer = null;
+  let callConnectedAt = null;
+  let callConnectionRecorded = false;
 
   let callTimerInterval = null, callSeconds = 0;
-  function startCallTimer() {
-    stopCallTimer(); callSeconds = 0;
+  function startCallTimer(startedAt = Date.now()) {
+    if (callTimerInterval) clearInterval(callTimerInterval);
+    callConnectedAt = typeof startedAt === 'number' ? startedAt : Date.now();
     const el = document.getElementById('callTimer');
-    if (el) { el.style.display = 'block'; el.textContent = '00:00'; }
-    callTimerInterval = setInterval(() => {
-      callSeconds++;
+    const tick = () => {
+      callSeconds = Math.max(0, Math.floor((Date.now() - callConnectedAt) / 1000));
       const mins = String(Math.floor(callSeconds / 60)).padStart(2, '0');
       const secs = String(callSeconds % 60).padStart(2, '0');
-      if (el) el.textContent = `${mins}:${secs}`;
-    }, 1000);
+      if (el) { el.style.display = 'block'; el.textContent = `${mins}:${secs}`; }
+    };
+    tick(); callTimerInterval = setInterval(tick, 500);
   }
   function stopCallTimer() {
     if (callTimerInterval) clearInterval(callTimerInterval);
-    callTimerInterval = null;
+    callTimerInterval = null; callConnectedAt = null; callSeconds = 0;
     const el = document.getElementById('callTimer');
     if (el) el.style.display = 'none';
+  }
+  function clearNoAnswerTimer() {
+    if (outgoingNoAnswerTimer) clearTimeout(outgoingNoAnswerTimer);
+    outgoingNoAnswerTimer = null;
   }
 
   let ringAudioContext = null, ringTimer = null;
@@ -2420,11 +2428,10 @@ window.saveNewContact = async () => {
       // `ideal` keeps older Android browsers from rejecting unsupported constraints.
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
-          echoCancellation: { ideal: true },
-          noiseSuppression: { ideal: true },
-          autoGainControl: { ideal: true },
-          channelCount: { ideal: 1 },
-          sampleRate: { ideal: 48000 }
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          channelCount: { ideal: 1 }
         },
         video: video ? { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24, max: 30 } } : false
       });
@@ -2470,7 +2477,7 @@ window.saveNewContact = async () => {
       const remote = document.getElementById('remoteVideo');
       if (remote) {
         remote.srcObject = event.streams?.[0] || new MediaStream([event.track]);
-        remote.muted = false;
+        remote.muted = false; remote.autoplay = true; remote.playsInline = true; remote.volume = 1;
         try { await remote.play(); } catch (e) { console.warn('Remote playback needs user interaction', e); }
       }
     };
@@ -2479,8 +2486,12 @@ window.saveNewContact = async () => {
       const state = pc.connectionState;
       const status = document.getElementById('activeCallStatus');
       if (state === 'connected') {
-        stopRingtone(); if (status) status.textContent = 'Connected';
+        stopRingtone(); clearNoAnswerTimer(); if (status) status.textContent = 'Connected';
         if (!callTimerInterval) startCallTimer();
+        if (!callConnectionRecorded && currentCallDocId) {
+          callConnectionRecorded = true;
+          setDoc(doc(db, 'calls', currentCallDocId), { status: 'active', connectedAt: serverTimestamp() }, { merge: true }).catch(e => console.warn('Could not save call connection time', e));
+        }
       } else if (state === 'connecting') {
         if (status) status.textContent = 'Connecting…';
       } else if (state === 'failed') {
@@ -2537,7 +2548,7 @@ window.saveNewContact = async () => {
       attachPeerHandlers(isVideo);
 
       const callDoc = doc(collection(db, 'calls'));
-      currentCallDocId = callDoc.id;
+      currentCallDocId = callDoc.id; callConnectionRecorded = false;
       const offerCandidates = collection(callDoc, 'offerCandidates');
       const answerCandidates = collection(callDoc, 'answerCandidates');
       pc.onicecandidate = (event) => {
@@ -2559,6 +2570,15 @@ window.saveNewContact = async () => {
       document.querySelector('#activeCallModal .call-avatar-wrap').style.display = isVideo ? 'none' : 'grid';
       document.getElementById('activeCallModal').classList.add('active');
       playRingtone('outgoing');
+      clearNoAnswerTimer();
+      outgoingNoAnswerTimer = setTimeout(async () => {
+        if (currentCallDocId === callDoc.id && !callTimerInterval) {
+          stopRingtone();
+          await setDoc(callDoc, { status: 'missed', endedAt: serverTimestamp() }, { merge: true }).catch(e => console.warn('Could not mark unanswered call', e));
+          toast('No answer. The call has ended.');
+          await window.endCall(true);
+        }
+      }, 45000);
 
       unsubscribeCall = onSnapshot(callDoc, async (snap) => {
         const data = snap.data(); if (!data) return;
@@ -2571,7 +2591,7 @@ window.saveNewContact = async () => {
             document.getElementById('activeAvatar')?.classList.remove('ringing');
           } catch(e) { callError('Could not establish the call.', e); }
         }
-        if (data.status === 'ended' && !endingCall) window.endCall(true);
+        if ((data.status === 'ended' || data.status === 'missed' || data.status === 'rejected') && !endingCall) window.endCall(true);
       }, e => callError('Call signalling error. Check Firestore rules and index.', e));
 
       candidateUnsubs.push(onSnapshot(answerCandidates, snap => {
@@ -2621,6 +2641,7 @@ window.saveNewContact = async () => {
       const callData = snap.data();
       if (callData.status !== 'ringing' || !callData.offer) throw new Error('This call is no longer ringing.');
       const isVideo = forceVideo || callData.type === 'video';
+      callConnectionRecorded = false;
       localStream = await setupMedia(isVideo);
       pc = new RTCPeerConnection(servers);
       remoteDescriptionReady = false; pendingRemoteCandidates = [];
@@ -2668,10 +2689,10 @@ window.saveNewContact = async () => {
   window.endCall = async (remoteEnded = false) => {
     if (endingCall) return;
     endingCall = true;
-    stopRingtone(); stopCallTimer();
+    stopRingtone(); clearNoAnswerTimer(); stopCallTimer();
     document.getElementById('incomingCallModal').classList.remove('active');
     const id = currentCallDocId;
-    currentCallDocId = null;
+    currentCallDocId = null; callConnectionRecorded = false;
     clearCallListeners();
     if (pc) { try { pc.ontrack = null; pc.onicecandidate = null; pc.close(); } catch(e) {} pc = null; }
     if (localStream) { localStream.getTracks().forEach(track => track.stop()); localStream = null; }
