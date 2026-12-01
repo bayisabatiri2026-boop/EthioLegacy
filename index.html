@@ -505,7 +505,7 @@
 <!-- ADD THESE 2 LINES RIGHT BELOW THE CHAT SCREEN DIV -->
 <input type="file" id="fileInput" hidden onchange="handleFileAttach(event)">
 <input type="file" id="galleryInput" hidden accept="image/*,video/*" multiple onchange="handleFileAttach(event)">
-<input type="file" id="documentInput" hidden onchange="handleFileAttach(event)">
+<input type="file" id="documentInput" hidden multiple onchange="handleFileAttach(event)">
 <input type="file" id="cameraInput" hidden accept="image/*,video/*" capture="environment" onchange="handleFileAttach(event)">
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -777,6 +777,18 @@ const firebaseConfig = {
   let unsubscribeMessages = null;
   let isSignupMode = true;
   let notifications = [];
+  function notificationStorageKey(uid){ return 'ethiolegacy_notifications_' + String(uid || ''); }
+  function loadSavedNotifications(user){
+    if(!user) return;
+    try { const saved=JSON.parse(localStorage.getItem(notificationStorageKey(user.uid))||'[]'); if(Array.isArray(saved)) notifications=saved.slice(0,40); }
+    catch(e){ console.warn('Could not restore notifications:',e); notifications=[]; }
+    renderNotifications();
+  }
+  function saveNotifications(){
+    if(!currentUser) return;
+    try { localStorage.setItem(notificationStorageKey(currentUser.uid), JSON.stringify(notifications.slice(0,40))); }
+    catch(e){ console.warn('Could not save notifications locally:',e); }
+  }
   const languageNames = {en:'English',om:'Afaan Oromoo',am:'አማርኛ',ti:'ትግርኛ',so:'Soomaali',aa:'Afar',sid:'Sidama',wal:'Wolaytta',sw:'Kiswahili',ha:'Hausa',yo:'Yorùbá',ig:'Igbo',zu:'isiZulu',af:'Afrikaans',fr:'Français',ar:'العربية',es:'Español',pt:'Português',hi:'हिन्दी',bn:'বাংলা',ur:'اردو',pa:'ਪੰਜਾਬੀ',ne:'नेपाली','zh-CN':'简体中文',ja:'日本語',ko:'한국어',id:'Bahasa Indonesia',ms:'Bahasa Melayu',th:'ไทย',vi:'Tiếng Việt',de:'Deutsch',it:'Italiano',ru:'Русский',tr:'Türkçe'};
   const supportedLanguageCodes=Object.keys(languageNames);
   function populateLanguageSelectors(){['firstLaunchLanguage','loginLanguage','appLanguage'].forEach(id=>{const el=document.getElementById(id);if(!el)return;const old=el.value||localStorage.getItem('ethiolegacy_language')||'en';el.replaceChildren();supportedLanguageCodes.forEach(code=>{const o=document.createElement('option');o.value=code;o.textContent=languageNames[code];el.appendChild(o);});el.value=languageNames[old]?old:'en';});}
@@ -807,34 +819,46 @@ const firebaseConfig = {
   function toast(message){const el=document.getElementById('toast');if(!el)return;el.textContent=message;el.classList.add('show');clearTimeout(window.__toastTimer);window.__toastTimer=setTimeout(()=>el.classList.remove('show'),3200);}
   const tabNoticeCounts={chats:0,calls:0,special:0,communities:0};
   function updateTabNoticeBadges(){const ids={chats:'chatsTabBadge',calls:'callsTabBadge',special:'specialTabBadge',communities:'communitiesTabBadge'};Object.entries(ids).forEach(([key,id])=>{const el=document.getElementById(id);if(!el)return;const count=tabNoticeCounts[key]||0;el.textContent=count>99?'99+':String(count);el.style.display=count?'inline-flex':'none';});}
-  function pushNotice(title,body){notifications.unshift({title,body,time:new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})});notifications=notifications.slice(0,40);const text=(String(title)+' '+String(body||'')).toLowerCase();const bucket=/call|ring|missed|voice|video/.test(text)?'calls':/communit|community/.test(text)?'communities':/special group|love group|family group|friend group|classmate/.test(text)?'special':'chats';tabNoticeCounts[bucket]=(tabNoticeCounts[bucket]||0)+1;updateTabNoticeBadges();renderNotifications();toast(title+(body?': '+body:''));if('Notification' in window && Notification.permission==='granted' && document.visibilityState!=='visible'){try{new Notification(title,{body,icon:'./logo.png'});}catch(e){}}}
+  function pushNotice(title,body){notifications.unshift({id:'local:'+Date.now()+':'+Math.random().toString(36).slice(2),title,body,time:new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})});notifications=notifications.slice(0,40);saveNotifications();const text=(String(title)+' '+String(body||'')).toLowerCase();const bucket=/call|ring|missed|voice|video/.test(text)?'calls':/communit|community/.test(text)?'communities':/special group|love group|family group|friend group|classmate/.test(text)?'special':'chats';tabNoticeCounts[bucket]=(tabNoticeCounts[bucket]||0)+1;updateTabNoticeBadges();renderNotifications();toast(title+(body?': '+body:''));if('Notification' in window && Notification.permission==='granted' && document.visibilityState!=='visible'){try{new Notification(title,{body,icon:'./logo.png'});}catch(e){}}}
   window.showNotifications=()=>{document.getElementById('notificationPanel').classList.toggle('open');renderNotifications();};
   window.closeNotifications=()=>document.getElementById('notificationPanel').classList.remove('open');
   function renderNotifications(){const box=document.getElementById('notificationList');if(!box)return;box.innerHTML=notifications.length?notifications.map(n=>`<div class="notification-entry"><b>${escapeHTML(n.title)}</b><div>${escapeHTML(n.body||'')}</div><small class="muted">${n.time}</small></div>`).join(''):'<p class="muted">You’re all caught up.</p>';}
 
-  // Broadcast new registrations to every already-registered member.
+  // Broadcast successful registrations to every existing signed-in member.
   let memberNoticeUnsub = null;
   function listenForNewMemberNotices(user) {
     if (memberNoticeUnsub) { memberNoticeUnsub(); memberNoticeUnsub = null; }
     if (!user) return;
-    const q = query(collection(db, 'memberAnnouncements'), orderBy('createdAt', 'desc'), limit(30));
+    // Do not orderBy(createdAt): older/malformed announcement records without that
+    // field would otherwise be silently excluded by Firestore. Sort locally instead.
+    const q = query(collection(db, 'memberAnnouncements'), limit(100));
     memberNoticeUnsub = onSnapshot(q, (snap) => {
-      snap.docChanges().forEach((change) => {
-        if (change.type !== 'added') return;
-        const item = change.doc.data();
-        // The newly registered account is not an existing member; notify everyone else.
-        if (!item.userId || item.userId === user.uid) return;
-        const key = 'member:' + change.doc.id;
-        if (notifications.some(n => n.id === key)) return;
-        notifications.unshift({ id:key, title:'New EthioLegacy member', body:(item.displayName || 'A new member') + ' has joined EthioLegacy.', time:item.createdAt?.toDate ? item.createdAt.toDate().toLocaleString() : 'Just now' });
-        notifications = notifications.slice(0, 40);
-        renderNotifications();
-        toast('New EthioLegacy member: ' + (item.displayName || 'A new member'));
-        if ('Notification' in window && Notification.permission === 'granted' && document.visibilityState !== 'visible') {
-          try { new Notification('New EthioLegacy member', { body:(item.displayName || 'A new member') + ' has joined EthioLegacy.', icon:'./logo.png' }); } catch(e) {}
-        }
+      const items = snap.docs.map(d => ({ id:d.id, ...d.data() }))
+        .filter(item => item.userId && item.userId !== user.uid)
+        .sort((a,b) => {
+          const ta=a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
+          const tb=b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
+          return tb-ta;
+        });
+      let changed=false;
+      items.forEach(item => {
+        const key='member:'+item.id;
+        if(notifications.some(n=>n.id===key)) return;
+        const date=item.createdAt?.toDate ? item.createdAt.toDate().toLocaleString() : 'Recently';
+        notifications.unshift({id:key,title:'New EthioLegacy member',body:(item.displayName||'A new member')+' has joined EthioLegacy.',time:date});
+        changed=true;
       });
-    }, (error) => console.error('Member announcement listener failed:', error));
+      if(changed){
+        notifications=notifications.slice(0,40);
+        saveNotifications();
+        renderNotifications();
+        // Notifications are displayed in the in-app panel; OS push is configured separately with FCM.
+        toast('New EthioLegacy member notification received.');
+      }
+    }, (error) => {
+      console.error('Member announcement listener failed:', error);
+      toast('Member notifications could not load. Check Firestore rules.');
+    });
   }
   function escapeHTML(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 
@@ -1178,6 +1202,7 @@ const firebaseConfig = {
     if(localStorage.getItem('ethiolegacy_language_selected')!=='yes') return;
     if (user) {
   currentUser = user;
+  loadSavedNotifications(user);
   listenForNewMemberNotices(user);
   restoreDeviceContacts();
   
@@ -1203,6 +1228,8 @@ const firebaseConfig = {
       if(statusLiveUnsub){statusLiveUnsub();statusLiveUnsub=null;}
       if(channelLiveUnsub){channelLiveUnsub();channelLiveUnsub=null;}
       currentUser = null;
+      notifications = [];
+      renderNotifications();
       myFriends = []; allUsers = [];
       showScreen('loginScreen');
       document.getElementById('sessionRestoreScreen')?.remove();
