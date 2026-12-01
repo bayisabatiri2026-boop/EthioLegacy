@@ -415,6 +415,7 @@
       <div class="header-more-wrap">
         <button class="header-more-trigger" aria-label="More options" title="More options" aria-haspopup="true" aria-expanded="false" onclick="toggleHeaderMoreMenu()">⋮</button>
         <div id="headerMoreMenu" class="header-more-menu" role="menu" aria-label="More options">
+          <button role="menuitem" onclick="showNotifications();closeHeaderMoreMenu()">🔔 Notifications <span id="memberRequestBadge"></span></button>
           <button role="menuitem" onclick="menuNewGroup()">👥 New group</button>
           <button role="menuitem" onclick="menuNewBroadcast()">📣 New broadcast</button>
           <button role="menuitem" onclick="menuLinkedDevices()">📱 Linked devices</button>
@@ -741,6 +742,7 @@
   import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged, updateProfile, updatePassword, reauthenticateWithCredential, EmailAuthProvider } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
   import { getFirestore, collection, doc, setDoc, getDoc, getDocs, query, where, orderBy, onSnapshot, addDoc, deleteDoc, updateDoc, arrayUnion, arrayRemove, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
   import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-storage.js";
+  import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-functions.js";
   // For Firebase JS SDK v7.20.0 and later, measurementId is optional
 const firebaseConfig = {
   apiKey: "AIzaSyA-Q_XfHXdIZafqjaxX3n6zQ2DiMQe5t0A",
@@ -756,6 +758,8 @@ const firebaseConfig = {
   const auth = getAuth(app);
   const db = getFirestore(app);
   const storage = getStorage(app);
+  const functions = getFunctions(app);
+  const respondToMemberRequest = httpsCallable(functions, "respondToMemberRequest");
   // Preserve the inviter UID while a new user completes registration.
   try {
     const inviteParams = new URLSearchParams(window.location.search);
@@ -808,9 +812,32 @@ const firebaseConfig = {
   const tabNoticeCounts={chats:0,calls:0,special:0,communities:0};
   function updateTabNoticeBadges(){const ids={chats:'chatsTabBadge',calls:'callsTabBadge',special:'specialTabBadge',communities:'communitiesTabBadge'};Object.entries(ids).forEach(([key,id])=>{const el=document.getElementById(id);if(!el)return;const count=tabNoticeCounts[key]||0;el.textContent=count>99?'99+':String(count);el.style.display=count?'inline-flex':'none';});}
   function pushNotice(title,body){notifications.unshift({title,body,time:new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})});notifications=notifications.slice(0,40);const text=(String(title)+' '+String(body||'')).toLowerCase();const bucket=/call|ring|missed|voice|video/.test(text)?'calls':/communit|community/.test(text)?'communities':/special group|love group|family group|friend group|classmate/.test(text)?'special':'chats';tabNoticeCounts[bucket]=(tabNoticeCounts[bucket]||0)+1;updateTabNoticeBadges();renderNotifications();toast(title+(body?': '+body:''));if('Notification' in window && Notification.permission==='granted' && document.visibilityState!=='visible'){try{new Notification(title,{body,icon:'./logo.png'});}catch(e){}}}
-  window.showNotifications=()=>{document.getElementById('notificationPanel').classList.toggle('open');renderNotifications();};
+  window.showNotifications=()=>{document.getElementById('notificationPanel').classList.toggle('open');renderNotifications();renderMemberRequests();};
   window.closeNotifications=()=>document.getElementById('notificationPanel').classList.remove('open');
   function renderNotifications(){const box=document.getElementById('notificationList');if(!box)return;box.innerHTML=notifications.length?notifications.map(n=>`<div class="notification-entry"><b>${escapeHTML(n.title)}</b><div>${escapeHTML(n.body||'')}</div><small class="muted">${n.time}</small></div>`).join(''):'<p class="muted">You’re all caught up.</p>';}
+
+  let memberRequestsUnsub = null;
+  let memberRequestsCache = [];
+  function renderMemberRequests(){
+    const box=document.getElementById('notificationList'); if(!box)return;
+    const pending=memberRequestsCache.filter(r=>r.status==='pending');
+    const badge=document.getElementById('memberRequestBadge'); if(badge)badge.textContent=pending.length?`(${pending.length})`:'';
+    const rows=pending.map(r=>`<div class="notification-entry" style="padding:12px;border-bottom:1px solid #eee"><b>${escapeHTML(r.newUserName||'New EthioLegacy member')}</b><div>Wants to connect with you.</div><div style="display:flex;gap:8px;margin-top:10px"><button class="contact-action" onclick="answerMemberRequest('${escapeHTML(r.requestId)}','accept')">Accept</button><button class="contact-action" style="background:#b42318" onclick="answerMemberRequest('${escapeHTML(r.requestId)}','reject')">Reject</button></div></div>`).join('');
+    box.innerHTML=rows || '<p class="muted" style="padding:16px">No pending new member requests.</p>';
+  }
+  window.answerMemberRequest=async(requestId,decision)=>{
+    if(!currentUser)return;
+    try{await respondToMemberRequest({requestId,decision});toast(decision==='accept'?'Member added to your Chats.':'Request rejected.');}
+    catch(e){console.error('Member request response failed:',e);toast(e?.message||'Could not update request.');}
+  };
+  function listenForMemberRequests(){
+    if(memberRequestsUnsub){memberRequestsUnsub();memberRequestsUnsub=null;}
+    if(!currentUser)return;
+    memberRequestsUnsub=onSnapshot(collection(db,'users',currentUser.uid,'memberRequests'),snap=>{
+      memberRequestsCache=snap.docs.map(d=>({requestId:d.id,...d.data()}));
+      renderMemberRequests();
+    },e=>console.error('Member request listener:',e));
+  }
   function escapeHTML(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 
   window.openSettings=()=>{
@@ -1065,49 +1092,22 @@ const firebaseConfig = {
 
         const urlParams = new URLSearchParams(window.location.search);
         const inviterUid = urlParams.get('invite') || localStorage.getItem('ethiolegacy_pending_inviter') || '';
-        if (inviterUid) localStorage.setItem('ethiolegacy_pending_inviter', inviterUid);
-        const validInviterUid = inviterUid && inviterUid !== cred.user.uid ? inviterUid : '';
-        const linkedUsers = validInviterUid ? [validInviterUid] : [];
-
+        // Phase 1: a new member is NOT connected automatically. A trusted
+        // Cloud Function broadcasts a pending request to existing members.
         try {
           await setDoc(doc(db, 'users', cred.user.uid), {
             uid: cred.user.uid,
             email,
             displayName: name,
-            linkedUsers,
-            createdAt: serverTimestamp()
+            createdAt: serverTimestamp(),
+            registrationSource: inviterUid ? 'invite-link' : 'direct',
+            inviterUid: inviterUid && inviterUid !== cred.user.uid ? inviterUid : null
           }, { merge: true });
+          localStorage.removeItem('ethiolegacy_pending_inviter');
+          localStorage.removeItem('ethiolegacy_pending_group');
         } catch (profileError) {
           console.error('Account created, but Firestore profile save failed:', profileError);
           toast('Account created. Profile sync needs a Firestore rules check.');
-        }
-
-        if (validInviterUid) {
-          try {
-            const inviterProfileRef = doc(db, 'users', validInviterUid);
-            const inviterProfileSnap = await getDoc(inviterProfileRef);
-            const inviterProfile = inviterProfileSnap.exists() ? inviterProfileSnap.data() : {};
-            const inviterName = inviterProfile.displayName || 'EthioLegacy member';
-            // Use merge writes on both sides so the inviter and receiver each get
-            // their own private Chats and Calls contact entry.
-            await setDoc(inviterProfileRef, { linkedUsers: arrayUnion(cred.user.uid) }, { merge: true });
-            await setDoc(doc(db, 'users', cred.user.uid, 'friends', validInviterUid), {
-              uid: validInviterUid, displayName: inviterName, addedAt: serverTimestamp()
-            }, { merge: true });
-            await setDoc(doc(db, 'users', validInviterUid, 'friends', cred.user.uid), {
-              uid: cred.user.uid, displayName: name, email: cred.user.email || email, addedAt: serverTimestamp()
-            }, { merge: true });
-            const invitedGroup = localStorage.getItem('ethiolegacy_pending_group') || 'friend';
-            if (['love','family','friend','classmate'].includes(invitedGroup)) {
-              await setDoc(doc(db,'users',validInviterUid,'specialGroups',invitedGroup,'members',cred.user.uid),{uid:cred.user.uid,displayName:name,email:cred.user.email||email,addedAt:serverTimestamp()},{merge:true});
-              await setDoc(doc(db,'users',cred.user.uid,'specialGroups',invitedGroup,'members',validInviterUid),{uid:validInviterUid,displayName:inviterName,addedAt:serverTimestamp()},{merge:true});
-            }
-            localStorage.removeItem('ethiolegacy_pending_inviter');
-            localStorage.removeItem('ethiolegacy_pending_group');
-          } catch (inviteError) {
-            console.warn('Account created, but invite linking failed:', inviteError);
-            toast('Account created, but contact linking failed. Check Firestore rules for users/{uid}/friends.');
-          }
         }
       } else {
         await signInWithEmailAndPassword(auth, email, pass);
@@ -1147,6 +1147,7 @@ const firebaseConfig = {
   showScreen('homeScreen');
   document.getElementById('sessionRestoreScreen')?.remove();
   loadUsers().catch(e => { console.error('Could not load contacts:', e); });
+  listenForMemberRequests();
   
   // 2. Check if they have an App PIN set
   const savedPin = localStorage.getItem('ethiolegacy_app_pin');
@@ -1161,6 +1162,7 @@ const firebaseConfig = {
       const savedLang=localStorage.getItem('ethiolegacy_language')||'en';const langSelect=document.getElementById('appLanguage');if(langSelect)langSelect.value=savedLang;const loginLang=document.querySelector('.language-row select');if(loginLang)loginLang.value=savedLang;changeLanguage(savedLang);
     } else {
       if (friendsLiveUnsub) { friendsLiveUnsub(); friendsLiveUnsub = null; }
+      if (memberRequestsUnsub) { memberRequestsUnsub(); memberRequestsUnsub = null; }
       if(statusLiveUnsub){statusLiveUnsub();statusLiveUnsub=null;}
       if(channelLiveUnsub){channelLiveUnsub();channelLiveUnsub=null;}
       currentUser = null;
@@ -2292,8 +2294,7 @@ window.saveNewContact = async () => {
   function formatVoiceTime(ms){const sec=Math.floor(ms/1000);return String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');}
   function updateVoiceTimer(){const el=document.getElementById('voiceRecordTimer');if(el)el.textContent=formatVoiceTime(voiceElapsedMs());}
   function showVoiceControls(show){const panel=document.getElementById('voiceRecordControls');if(panel)panel.style.display=show?'flex':'none';}
-  function scheduleVoiceLimit(){clearTimeout(voiceStopTimer);const remaining=Math.max(0,120000-voiceElapsedMs());voiceStopTimer=setTimeout(()=>{if(voiceRecorder?.state==='recording')finishVoiceRecording();},remaining);}
-  function resetVoiceUi(){clearTimeout(voiceStopTimer);clearInterval(voiceTickTimer);showVoiceControls(false);voicePausedMs=0;voicePauseAt=0;voiceDiscard=false;voiceStream?.getTracks().forEach(t=>t.stop());voiceStream=null;voiceRecorder=null;const timer=document.getElementById('voiceRecordTimer');if(timer)timer.textContent='00:00';const pauseBtn=document.getElementById('voicePauseResumeBtn');if(pauseBtn)pauseBtn.textContent='⏸ Pause';const b=document.getElementById('voiceRecordBtn');if(b)b.textContent='🎙️';}
+  function resetVoiceUi(){clearTimeout(voiceStopTimer);clearInterval(voiceTickTimer);showVoiceControls(false);voicePausedMs=0;voicePauseAt=0;voiceDiscard=false;voiceStream?.getTracks().forEach(t=>t.stop());voiceStream=null;voiceRecorder=null;const b=document.getElementById('voiceRecordBtn');if(b)b.textContent='🎙️';}
   window.toggleVoiceRecording = async () => {
     if(voiceRecorder){if(voiceRecorder.state==='recording')return finishVoiceRecording();if(voiceRecorder.state==='paused')return finishVoiceRecording();}
     if(!currentUser||!currentChatId)return toast('Open a chat first.');
@@ -2321,14 +2322,14 @@ window.saveNewContact = async () => {
       voiceRecorder.start(500);showVoiceControls(true);updateVoiceTimer();voiceTickTimer=setInterval(updateVoiceTimer,250);
       const b=document.getElementById('voiceRecordBtn');if(b)b.textContent='●';
       toast('Recording… Pause, resume, send, or delete below. Max 2 minutes.');
-      scheduleVoiceLimit();
+      voiceStopTimer=setTimeout(()=>{if(voiceRecorder&&(voiceRecorder.state==='recording'||voiceRecorder.state==='paused'))finishVoiceRecording();},120000);
     }catch(e){console.error(e);voiceStream?.getTracks().forEach(t=>t.stop());voiceStream=null;toast('Microphone permission is required to record voice messages.');}
   };
   window.pauseResumeVoiceRecording=()=>{
     if(!voiceRecorder)return;
     const btn=document.getElementById('voicePauseResumeBtn');
-    if(voiceRecorder.state==='recording'){voiceRecorder.pause();voicePauseAt=Date.now();clearTimeout(voiceStopTimer);if(btn)btn.textContent='▶ Resume';toast('Recording paused.');}
-    else if(voiceRecorder.state==='paused'){voicePausedMs+=Date.now()-voicePauseAt;voicePauseAt=0;voiceRecorder.resume();if(btn)btn.textContent='⏸ Pause';scheduleVoiceLimit();toast('Recording resumed.');}
+    if(voiceRecorder.state==='recording'){voiceRecorder.pause();voicePauseAt=Date.now();if(btn)btn.textContent='▶ Resume';toast('Recording paused.');}
+    else if(voiceRecorder.state==='paused'){voicePausedMs+=Date.now()-voicePauseAt;voicePauseAt=0;voiceRecorder.resume();if(btn)btn.textContent='⏸ Pause';toast('Recording resumed.');}
     updateVoiceTimer();
   };
   window.finishVoiceRecording=()=>{if(voiceRecorder&&(voiceRecorder.state==='recording'||voiceRecorder.state==='paused'))voiceRecorder.stop();};
@@ -2364,11 +2365,6 @@ window.saveNewContact = async () => {
   let remoteDescriptionReady = false;
   let pendingRemoteCandidates = [];
   let endingCall = false;
-  let callTimeoutTimer = null, disconnectGraceTimer = null;
-  function clearCallRecoveryTimers() {
-    if (callTimeoutTimer) clearTimeout(callTimeoutTimer); callTimeoutTimer = null;
-    if (disconnectGraceTimer) clearTimeout(disconnectGraceTimer); disconnectGraceTimer = null;
-  }
 
   let callTimerInterval = null, callSeconds = 0;
   function startCallTimer() {
@@ -2484,17 +2480,14 @@ window.saveNewContact = async () => {
       const state = pc.connectionState;
       const status = document.getElementById('activeCallStatus');
       if (state === 'connected') {
-        clearCallRecoveryTimers();
         stopRingtone(); if (status) status.textContent = 'Connected';
         if (!callTimerInterval) startCallTimer();
       } else if (state === 'connecting') {
         if (status) status.textContent = 'Connecting…';
       } else if (state === 'failed') {
         callError('Connection failed. Check internet and TURN server credentials.');
-        window.endCall();
       } else if (state === 'disconnected') {
         if (status) status.textContent = 'Reconnecting…';
-        if (!disconnectGraceTimer) disconnectGraceTimer = setTimeout(() => { if (pc && pc.connectionState !== 'connected') window.endCall(); }, 20000);
       }
     };
     pc.oniceconnectionstatechange = () => {
@@ -2558,7 +2551,6 @@ window.saveNewContact = async () => {
         callerPhotoURL: currentUser.photoURL || '', receiverId: currentPartner,
         type, status: 'ringing', offer: { type: offer.type, sdp: offer.sdp }, createdAt: serverTimestamp()
       });
-      callTimeoutTimer = setTimeout(() => { if (pc && pc.connectionState !== 'connected') { toast('No answer. Ending the call.'); window.endCall(); } }, 45000);
 
       const profile = await getPartnerProfile(currentPartner);
       document.getElementById('activeCallName').textContent = partnerName;
@@ -2629,9 +2621,7 @@ window.saveNewContact = async () => {
       if (!snap.exists()) throw new Error('The caller ended or cancelled this call.');
       const callData = snap.data();
       if (callData.status !== 'ringing' || !callData.offer) throw new Error('This call is no longer ringing.');
-      // The caller's offer determines negotiated media. An audio-only offer cannot
-      // be upgraded by simply requesting camera access on the answering device.
-      const isVideo = callData.type === 'video';
+      const isVideo = forceVideo || callData.type === 'video';
       localStream = await setupMedia(isVideo);
       pc = new RTCPeerConnection(servers);
       remoteDescriptionReady = false; pendingRemoteCandidates = [];
@@ -2679,7 +2669,6 @@ window.saveNewContact = async () => {
   window.endCall = async (remoteEnded = false) => {
     if (endingCall) return;
     endingCall = true;
-    clearCallRecoveryTimers();
     stopRingtone(); stopCallTimer();
     document.getElementById('incomingCallModal').classList.remove('active');
     const id = currentCallDocId;
