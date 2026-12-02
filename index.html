@@ -2079,9 +2079,22 @@ window.saveNewContact = async () => {
       const box = document.getElementById('chatBox');
       box.innerHTML = '';
       snap.docChanges().forEach(change=>{if(change.type==='added'){const m=change.doc.data();if(m.senderId!==currentUser.uid)pushNotice('New message from '+(m.senderName||'member'),m.text||'You received a message.');}});
+      // Mark incoming messages as seen only while this chat is open.
+      // The receiver's UID is stored in readBy so the sender can see read receipts.
+      snap.docs.forEach(messageDoc => {
+        const messageData = messageDoc.data();
+        if (messageData.senderId !== currentUser.uid && !(messageData.readBy || []).includes(currentUser.uid)) {
+          updateDoc(doc(db, 'chats', currentChatId, 'messages', messageDoc.id), {
+            readBy: arrayUnion(currentUser.uid),
+            readAt: serverTimestamp()
+          }).catch(error => console.warn('Could not update message read receipt:', error));
+        }
+      });
       snap.forEach(d => {
   const m = d.data();
   const isMine = m.senderId === currentUser.uid;
+  const hasBeenSeen = isMine && (Array.isArray(m.readBy) ? m.readBy.some(uid => uid !== currentUser.uid) : false);
+  const receiptHtml = isMine ? `<span title="${hasBeenSeen ? 'Seen' : 'Sent'}" aria-label="${hasBeenSeen ? 'Seen' : 'Sent'}" style="font-size:14px;font-weight:800;letter-spacing:-3px;padding-right:3px;color:${hasBeenSeen ? '#34B7F1' : '#8696A0'}">${hasBeenSeen ? '✓✓' : '✓'}</span>` : '';
   const time = m.timestamp ? new Date(m.timestamp.seconds * 1000).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) : '';
   const safeUrl = escapeHTML(m.attachmentUrl || '');
   const safeName = escapeHTML(m.attachmentName || 'Attachment');
@@ -2098,7 +2111,7 @@ window.saveNewContact = async () => {
     ${!isMine ? `<div class="msg-name">${escapeHTML(m.senderName||'Member')}</div>` : ''}
     ${m.text ? `<div>${escapeHTML(m.text)}</div>` : ''}
     ${attachmentHtml}
-    <div style="display:flex;align-items:center;justify-content:flex-end;gap:10px;font-size:10px;color:#999;margin-top:4px;"><button type="button" title="Save to Starred" aria-label="Save message to Starred" onclick="event.stopPropagation();toggleStarredMessage('${d.id}', ${JSON.stringify(m.text||'')}, ${JSON.stringify(m.attachmentName||'')}, '${escapeHTML(currentChatId)}')" style="border:0;background:transparent;color:#b58b00;padding:2px 5px;font-size:15px;cursor:pointer">☆</button><span>${time}</span></div>
+    <div style="display:flex;align-items:center;justify-content:flex-end;gap:10px;font-size:10px;color:#999;margin-top:4px;"><button type="button" title="Save to Starred" aria-label="Save message to Starred" onclick="event.stopPropagation();toggleStarredMessage('${d.id}', ${JSON.stringify(m.text||'')}, ${JSON.stringify(m.attachmentName||'')}, '${escapeHTML(currentChatId)}')" style="border:0;background:transparent;color:#b58b00;padding:2px 5px;font-size:15px;cursor:pointer">☆</button><span>${time}</span>${receiptHtml}</div>
   </div>`;
 });
       updateMessageSelectionBar();
