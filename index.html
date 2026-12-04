@@ -78,6 +78,12 @@
   .message-selection-bar.active { display:flex; }
   .message-selection-bar button { border:0; border-radius:8px; padding:9px 13px; background:#b91c1c; color:#fff; font-weight:700; }
   .attachment-card { display:flex; align-items:center; gap:10px; padding:10px; margin-top:7px; background:#ffffffb8; border:1px solid #d9e2df; border-radius:10px; max-width:260px; }
+  /* WhatsApp-like inline image/video message bubbles */
+  .message-media { margin:4px -5px 2px; max-width:min(320px,72vw); }
+  .message-media img { display:block; width:100%; max-width:320px; max-height:360px; object-fit:contain; border-radius:8px; background:#f5f5f5; }
+  .message-media a { display:block; color:inherit; text-decoration:none; }
+  .message-media-caption { padding:4px 2px 0; font-size:13px; overflow-wrap:anywhere; }
+  .message-media video { display:block; width:100%; max-width:320px; max-height:360px; border-radius:8px; }
   .attachment-card a { color:#006b58; text-decoration:none; overflow-wrap:anywhere; font-weight:600; }
   .attachment-card small { display:block; color:#77838e; font-weight:400; margin-top:3px; }
   .message { background: white; padding: 10px 14px; margin-bottom: 10px; border-radius: 12px; max-width: 85%; align-self: flex-start; word-wrap: break-word; box-shadow: 0 1px 1px rgba(0,0,0,0.1);}
@@ -398,7 +404,6 @@
 
       <div id="errorMsg" class="auth-error"></div>
       <button id="authSubmit" class="btn-primary" onclick="handleAuth()">Sign up</button>
-      <p id="forgotPasswordRow" style="display:none;text-align:right;margin:8px 2px 0"><button type="button" class="text-link" onclick="sendForgotPasswordEmail()">Forgotten password?</button></p>
 
       <p class="auth-switch">
         <span id="switchPrompt">Already have an account?</span>
@@ -416,12 +421,12 @@
       <div class="header-more-wrap">
         <button class="header-more-trigger" aria-label="More options" title="More options" aria-haspopup="true" aria-expanded="false" onclick="toggleHeaderMoreMenu()">⋮</button>
         <div id="headerMoreMenu" class="header-more-menu" role="menu" aria-label="More options">
-          <button role="menuitem" onclick="showNotifications();closeHeaderMoreMenu()">🔔 Notifications <span id="memberRequestBadge"></span></button>
           <button role="menuitem" onclick="menuNewGroup()">👥 New group</button>
           <button role="menuitem" onclick="menuNewBroadcast()">📣 New broadcast</button>
           <button role="menuitem" onclick="menuLinkedDevices()">📱 Linked devices</button>
           <button role="menuitem" onclick="menuStarred()">⭐ Starred</button>
           <button role="menuitem" onclick="menuReadAll()">✓ Read all</button>
+          <button role="menuitem" onclick="menuNotifications()">🔔 Notifications</button>
           <button role="menuitem" onclick="menuSettings()">⚙️ Settings</button>
           <button role="menuitem" onclick="menuSwitchAccount()">⇄ Switch account</button>
         </div>
@@ -507,7 +512,7 @@
 <!-- ADD THESE 2 LINES RIGHT BELOW THE CHAT SCREEN DIV -->
 <input type="file" id="fileInput" hidden onchange="handleFileAttach(event)">
 <input type="file" id="galleryInput" hidden accept="image/*,video/*" multiple onchange="handleFileAttach(event)">
-<input type="file" id="documentInput" hidden onchange="handleFileAttach(event)">
+<input type="file" id="documentInput" hidden multiple onchange="handleFileAttach(event)">
 <input type="file" id="cameraInput" hidden accept="image/*,video/*" capture="environment" onchange="handleFileAttach(event)">
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -526,11 +531,7 @@
     <button class="setting-row setting-button" onclick="openAndroidAppSettings()"><span>⚙️ Android app settings (permissions and notifications)</span><b>›</b></button>
     <button class="setting-row setting-button" onclick="showLinkedDevices()"><span id="settingsLinkedLabel">📱 Linked device / current session</span><b>›</b></button>
     <button class="setting-row setting-button" onclick="showCallHistory()"><span id="settingsHistoryLabel">📞 Call history</span><b>›</b></button>
-    <section class="setting-row" style="display:block;padding:14px 16px"><button type="button" class="setting-button" style="width:100%;border:0;background:transparent;padding:0;display:flex;justify-content:space-between" onclick="togglePasswordChangeForm()"><b>🔐 Change password</b><b id="passwordChangeChevron">＋</b></button><div id="passwordChangeForm" style="display:none;gap:8px;margin-top:12px">
-      <label>Old password</label><div class="password-wrap"><input id="oldPasswordChange" class="home-search" type="password" autocomplete="current-password" placeholder="Old password"><button type="button" class="show-password" onclick="toggleSettingsPassword('oldPasswordChange',this)">👁️</button></div>
-      <label>New password</label><div class="password-wrap"><input id="newPasswordChange" class="home-search" type="password" autocomplete="new-password" placeholder="New password"><button type="button" class="show-password" onclick="toggleSettingsPassword('newPasswordChange',this)">👁️</button></div>
-      <label>Confirmed password</label><div class="password-wrap"><input id="confirmNewPasswordChange" class="home-search" type="password" autocomplete="new-password" placeholder="Confirmed password"><button type="button" class="show-password" onclick="toggleSettingsPassword('confirmNewPasswordChange',this)">👁️</button></div>
-      <button class="btn-primary" style="margin:0" onclick="changeAccountPassword()">Change password</button></div><small id="passwordChangeStatus" class="muted" aria-live="polite"></small></section>
+    <section class="setting-row" style="display:block;padding:14px 16px"><button type="button" class="setting-button" style="width:100%;border:0;background:transparent;padding:0;display:flex;justify-content:space-between" onclick="togglePasswordChangeForm()"><b>🔐 Change password</b><b id="passwordChangeChevron">＋</b></button><div id="passwordChangeForm" style="display:none;gap:8px;margin-top:12px"><input id="oldPasswordChange" class="home-search" type="password" autocomplete="current-password" placeholder="Old password"><input id="newPasswordChange" class="home-search" type="password" autocomplete="new-password" placeholder="New password"><input id="confirmNewPasswordChange" class="home-search" type="password" autocomplete="new-password" placeholder="Confirm new password"><button class="btn-primary" style="margin:0" onclick="changeAccountPassword()">Change password</button></div><small id="passwordChangeStatus" class="muted" aria-live="polite"></small></section>
     <button class="setting-row setting-button" onclick="showMessageSettings()"><span id="settingsMessageLabel">💬 Message settings</span><b>›</b></button>
     <button class="setting-row setting-button" onclick="showAbout()"><span id="settingsAboutLabel">ℹ️ About EthioLegacy</span><b>›</b></button>
   <!-- APP LOCK SETTINGS -->
@@ -744,10 +745,10 @@
 <script type="module">
   import { registerPlugin } from "https://esm.sh/@capacitor/core@7.4.3";
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
-  import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged, updateProfile, updatePassword, reauthenticateWithCredential, EmailAuthProvider, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
-  import { getFirestore, collection, doc, setDoc, getDoc, getDocs, query, where, orderBy, onSnapshot, addDoc, deleteDoc, updateDoc, arrayUnion, arrayRemove, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
-  import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-storage.js";
   import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-functions.js";
+  import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged, updateProfile, updatePassword, reauthenticateWithCredential, EmailAuthProvider } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
+  import { getFirestore, collection, doc, setDoc, getDoc, getDocs, query, where, orderBy, limit, onSnapshot, addDoc, deleteDoc, updateDoc, arrayUnion, arrayRemove, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+  import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-storage.js";
   // For Firebase JS SDK v7.20.0 and later, measurementId is optional
 const firebaseConfig = {
   apiKey: "AIzaSyA-Q_XfHXdIZafqjaxX3n6zQ2DiMQe5t0A",
@@ -763,8 +764,8 @@ const firebaseConfig = {
   const auth = getAuth(app);
   const db = getFirestore(app);
   const storage = getStorage(app);
-  const functions = getFunctions(app);
-  const respondToMemberRequest = httpsCallable(functions, "respondToMemberRequest");
+  const functions = getFunctions(app, 'us-central1');
+  const respondToMemberRequestCall = httpsCallable(functions, 'respondToMemberRequest');
   // Preserve the inviter UID while a new user completes registration.
   try {
     const inviteParams = new URLSearchParams(window.location.search);
@@ -786,6 +787,18 @@ const firebaseConfig = {
   let unsubscribeMessages = null;
   let isSignupMode = true;
   let notifications = [];
+  function notificationStorageKey(uid){ return 'ethiolegacy_notifications_' + String(uid || ''); }
+  function loadSavedNotifications(user){
+    if(!user) return;
+    try { const saved=JSON.parse(localStorage.getItem(notificationStorageKey(user.uid))||'[]'); if(Array.isArray(saved)) notifications=saved.slice(0,40); }
+    catch(e){ console.warn('Could not restore notifications:',e); notifications=[]; }
+    renderNotifications();
+  }
+  function saveNotifications(){
+    if(!currentUser) return;
+    try { localStorage.setItem(notificationStorageKey(currentUser.uid), JSON.stringify(notifications.slice(0,40))); }
+    catch(e){ console.warn('Could not save notifications locally:',e); }
+  }
   const languageNames = {en:'English',om:'Afaan Oromoo',am:'አማርኛ',ti:'ትግርኛ',so:'Soomaali',aa:'Afar',sid:'Sidama',wal:'Wolaytta',sw:'Kiswahili',ha:'Hausa',yo:'Yorùbá',ig:'Igbo',zu:'isiZulu',af:'Afrikaans',fr:'Français',ar:'العربية',es:'Español',pt:'Português',hi:'हिन्दी',bn:'বাংলা',ur:'اردو',pa:'ਪੰਜਾਬੀ',ne:'नेपाली','zh-CN':'简体中文',ja:'日本語',ko:'한국어',id:'Bahasa Indonesia',ms:'Bahasa Melayu',th:'ไทย',vi:'Tiếng Việt',de:'Deutsch',it:'Italiano',ru:'Русский',tr:'Türkçe'};
   const supportedLanguageCodes=Object.keys(languageNames);
   function populateLanguageSelectors(){['firstLaunchLanguage','loginLanguage','appLanguage'].forEach(id=>{const el=document.getElementById(id);if(!el)return;const old=el.value||localStorage.getItem('ethiolegacy_language')||'en';el.replaceChildren();supportedLanguageCodes.forEach(code=>{const o=document.createElement('option');o.value=code;o.textContent=languageNames[code];el.appendChild(o);});el.value=languageNames[old]?old:'en';});}
@@ -816,42 +829,84 @@ const firebaseConfig = {
   function toast(message){const el=document.getElementById('toast');if(!el)return;el.textContent=message;el.classList.add('show');clearTimeout(window.__toastTimer);window.__toastTimer=setTimeout(()=>el.classList.remove('show'),3200);}
   const tabNoticeCounts={chats:0,calls:0,special:0,communities:0};
   function updateTabNoticeBadges(){const ids={chats:'chatsTabBadge',calls:'callsTabBadge',special:'specialTabBadge',communities:'communitiesTabBadge'};Object.entries(ids).forEach(([key,id])=>{const el=document.getElementById(id);if(!el)return;const count=tabNoticeCounts[key]||0;el.textContent=count>99?'99+':String(count);el.style.display=count?'inline-flex':'none';});}
-  function pushNotice(title,body){notifications.unshift({title,body,time:new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})});notifications=notifications.slice(0,40);const text=(String(title)+' '+String(body||'')).toLowerCase();const bucket=/call|ring|missed|voice|video/.test(text)?'calls':/communit|community/.test(text)?'communities':/special group|love group|family group|friend group|classmate/.test(text)?'special':'chats';tabNoticeCounts[bucket]=(tabNoticeCounts[bucket]||0)+1;updateTabNoticeBadges();renderNotifications();toast(title+(body?': '+body:''));if('Notification' in window && Notification.permission==='granted' && document.visibilityState!=='visible'){try{new Notification(title,{body,icon:'./logo.png'});}catch(e){}}}
+  function pushNotice(title,body){notifications.unshift({id:'local:'+Date.now()+':'+Math.random().toString(36).slice(2),title,body,time:new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})});notifications=notifications.slice(0,40);saveNotifications();const text=(String(title)+' '+String(body||'')).toLowerCase();const bucket=/call|ring|missed|voice|video/.test(text)?'calls':/communit|community/.test(text)?'communities':/special group|love group|family group|friend group|classmate/.test(text)?'special':'chats';tabNoticeCounts[bucket]=(tabNoticeCounts[bucket]||0)+1;updateTabNoticeBadges();renderNotifications();toast(title+(body?': '+body:''));if('Notification' in window && Notification.permission==='granted' && document.visibilityState!=='visible'){try{new Notification(title,{body,icon:'./logo.png'});}catch(e){}}}
   window.showNotifications=()=>{document.getElementById('notificationPanel').classList.toggle('open');renderNotifications();};
   window.closeNotifications=()=>document.getElementById('notificationPanel').classList.remove('open');
-
-  let memberRequestsUnsub = null;
-  let memberRequestsCache = [];
-  let memberRequestsFirstSnapshot = true;
   function renderNotifications(){
     const box=document.getElementById('notificationList');if(!box)return;
-    const pending=memberRequestsCache.filter(r=>r.status==='pending');
-    const badge=document.getElementById('memberRequestBadge');if(badge)badge.textContent=pending.length?`(${pending.length})`:'';
-    const noticeRows=notifications.map(n=>`<div class="notification-entry"><b>${escapeHTML(n.title)}</b><div>${escapeHTML(n.body||'')}</div><small class="muted">${escapeHTML(n.time||'')}</small></div>`).join('');
-    const requestRows=pending.map(r=>`<div class="notification-entry" style="padding:12px;border-bottom:1px solid #eee"><b>${escapeHTML(r.newUserName||'New EthioLegacy member')}</b><div>New member request — connect with this member?</div><div style="display:flex;gap:8px;margin-top:10px"><button class="contact-action" onclick="answerMemberRequest('${escapeHTML(r.requestId)}','accept')">Accept</button><button class="contact-action" style="background:#b42318" onclick="answerMemberRequest('${escapeHTML(r.requestId)}','reject')">Reject</button></div></div>`).join('');
-    box.innerHTML=(requestRows+noticeRows)||'<p class="muted" style="padding:16px">You’re all caught up.</p>';
+    box.innerHTML=notifications.length?notifications.map(n=>{
+      const actions=n.type==='memberRequest' && n.status==='pending'
+        ? `<div style="display:flex;gap:8px;margin-top:9px"><button onclick="respondToMemberRequest('${escapeHTML(n.requestId)}','accept')" style="border:0;border-radius:8px;background:#008069;color:white;padding:8px 14px">Accept</button><button onclick="respondToMemberRequest('${escapeHTML(n.requestId)}','reject')" style="border:0;border-radius:8px;background:#eee;color:#333;padding:8px 14px">Reject</button></div>`
+        : (n.type==='memberRequest' ? `<small class="muted">${n.status==='accepted'?'Accepted':n.status==='rejected'?'Rejected':'Processed'}</small>` : '');
+      return `<div class="notification-entry"><b>${escapeHTML(n.title)}</b><div>${escapeHTML(n.body||'')}</div><small class="muted">${escapeHTML(n.time||'')}</small>${actions}</div>`;
+    }).join(''):'<p class="muted">You’re all caught up.</p>';
   }
-  function renderMemberRequests(){renderNotifications();}
-  window.answerMemberRequest=async(requestId,decision)=>{
-    if(!currentUser)return;
-    try{await respondToMemberRequest({requestId,decision});toast(decision==='accept'?'Member added to your Chats.':'Request rejected.');}
-    catch(e){console.error('Member request response failed:',e);toast(e?.message||'Could not update request.');}
-  };
-  function listenForMemberRequests(){
-    if(memberRequestsUnsub){memberRequestsUnsub();memberRequestsUnsub=null;}
-    if(!currentUser)return;
-    memberRequestsFirstSnapshot=true;
-    memberRequestsUnsub=onSnapshot(collection(db,'users',currentUser.uid,'memberRequests'),snap=>{
+  let memberRequestUnsub=null;
+  function listenForMemberRequests(user){
+    if(memberRequestUnsub){memberRequestUnsub();memberRequestUnsub=null;}
+    if(!user)return;
+    const rq=query(collection(db,'memberRequests'),where('receiverUid','==',user.uid),where('status','==','pending'),limit(100));
+    memberRequestUnsub=onSnapshot(rq,snap=>{
+      const existing=new Set(notifications.filter(n=>n.type==='memberRequest').map(n=>n.requestId));
       snap.docChanges().forEach(change=>{
-        if(change.type==='added'&&!memberRequestsFirstSnapshot){
-          const request=change.doc.data()||{};
-          if(request.status==='pending')pushNotice('New member request',`${request.newUserName||'A new member'} wants to connect with you.`);
+        const d=change.doc.data(), id=change.doc.id;
+        if(change.type==='added' && !existing.has(id)){
+          notifications.unshift({id:'request:'+id,type:'memberRequest',requestId:id,status:d.status||'pending',
+            title:'New member joined EthioLegacy',body:(d.senderName||'A new member')+' wants to connect with you.',
+            time:d.createdAt?.toDate?d.createdAt.toDate().toLocaleString():'Recently'});
         }
       });
-      memberRequestsCache=snap.docs.map(d=>({requestId:d.id,...d.data()}));
-      memberRequestsFirstSnapshot=false;
-      renderNotifications();
-    },e=>{console.error('Member request listener:',e);toast('Member requests could not load. Check connection or Firestore rules.');});
+      notifications=notifications.slice(0,60);saveNotifications();renderNotifications();
+    },err=>{console.error('Member request listener:',err);toast('Member requests could not load. Check Firestore Rules.');});
+  }
+  window.respondToMemberRequest=async(requestId,decision)=>{
+    if(!currentUser)return toast('Please sign in again.');
+    if(!['accept','reject'].includes(decision))return;
+    try{
+      const result=await respondToMemberRequestCall({requestId,decision});
+      const item=notifications.find(n=>n.type==='memberRequest'&&n.requestId===requestId);
+      if(item){item.status=decision==='accept'?'accepted':'rejected';item.body=decision==='accept'?'You are now connected.': 'You rejected this connection request.';}
+      saveNotifications();renderNotifications();
+      toast(decision==='accept'?'Connection accepted. The member is now in your Chats.':'Request rejected.');
+    }catch(e){console.error('Respond to member request failed:',e);toast(e?.message||'Could not process this request.');}
+  };
+
+  // Broadcast successful registrations to every existing signed-in member.
+  let memberNoticeUnsub = null;
+  function listenForNewMemberNotices(user) {
+    if (memberNoticeUnsub) { memberNoticeUnsub(); memberNoticeUnsub = null; }
+      if (memberRequestUnsub) { memberRequestUnsub(); memberRequestUnsub = null; }
+    if (!user) return;
+    // Do not orderBy(createdAt): older/malformed announcement records without that
+    // field would otherwise be silently excluded by Firestore. Sort locally instead.
+    const q = query(collection(db, 'memberAnnouncements'), limit(100));
+    memberNoticeUnsub = onSnapshot(q, (snap) => {
+      const items = snap.docs.map(d => ({ id:d.id, ...d.data() }))
+        .filter(item => item.userId && item.userId !== user.uid)
+        .sort((a,b) => {
+          const ta=a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
+          const tb=b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
+          return tb-ta;
+        });
+      let changed=false;
+      items.forEach(item => {
+        const key='member:'+item.id;
+        if(notifications.some(n=>n.id===key)) return;
+        const date=item.createdAt?.toDate ? item.createdAt.toDate().toLocaleString() : 'Recently';
+        notifications.unshift({id:key,title:'New EthioLegacy member',body:(item.displayName||'A new member')+' has joined EthioLegacy.',time:date});
+        changed=true;
+      });
+      if(changed){
+        notifications=notifications.slice(0,40);
+        saveNotifications();
+        renderNotifications();
+        // Notifications are displayed in the in-app panel; OS push is configured separately with FCM.
+        toast('New EthioLegacy member notification received.');
+      }
+    }, (error) => {
+      console.error('Member announcement listener failed:', error);
+      toast('Member notifications could not load. Check Firestore rules.');
+    });
   }
   function escapeHTML(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 
@@ -873,31 +928,23 @@ const firebaseConfig = {
     document.getElementById('settingsModal').classList.add('active');
   };
   window.togglePasswordChangeForm=()=>{const form=document.getElementById('passwordChangeForm');const icon=document.getElementById('passwordChangeChevron');if(!form)return;const open=form.style.display==='none'||!form.style.display;form.style.display=open?'grid':'none';if(icon)icon.textContent=open?'−':'＋';if(open)document.getElementById('oldPasswordChange')?.focus();};
-  window.toggleSettingsPassword=(id,btn)=>{const input=document.getElementById(id);if(!input)return;const show=input.type==='password';input.type=show?'text':'password';btn.textContent=show?'🙈':'👁️';};
   window.changeAccountPassword=async()=>{
     const oldPass=document.getElementById('oldPasswordChange')?.value||'';
+    if (input.type === 'password') { input.type = 'text'; btn.textContent = '🙈'; }
+    else { input.type = 'password'; btn.textContent = '👁️'; }
     const newPass=document.getElementById('newPasswordChange')?.value||'';
+    if (input.type === 'password') { input.type = 'text'; btn.textContent = '🙈'; }
+    else { input.type = 'password'; btn.textContent = '👁️'; }
     const confirmPass=document.getElementById('confirmNewPasswordChange')?.value||'';
     const status=document.getElementById('passwordChangeStatus');
     const user=auth.currentUser;
     if(!user)return status.textContent='Please sign in again.';
-    if(!user.email)return status.textContent='Password change for phone-only accounts requires phone re-verification.';
+    if(!user.email)return status.textContent='Password change for phone-only accounts needs phone re-authentication; contact support.';
     if(!oldPass||!newPass||!confirmPass)return status.textContent='Fill in all three password fields.';
     if(newPass.length<6)return status.textContent='New password must contain at least 6 characters.';
     if(newPass!==confirmPass)return status.textContent='New password and confirmation do not match.';
-    try{
-      await reauthenticateWithCredential(user,EmailAuthProvider.credential(user.email,oldPass));
-      await updatePassword(user,newPass);
-      ['oldPasswordChange','newPasswordChange','confirmNewPasswordChange'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
-      status.textContent='Password Changed.';toast('Password Changed.');
-    }catch(e){console.error('Password change:',e);status.textContent=e.code==='auth/wrong-password'||e.code==='auth/invalid-credential'?'Old password is incorrect.':e.code==='auth/requires-recent-login'?'Please sign out and sign in again, then retry.':'Could not change password: '+(e.message||e.code);}
-  };
-  window.sendForgotPasswordEmail=async()=>{
-    const field=document.getElementById('emailInput');const value=(field?.value||'').trim().toLowerCase();const err=document.getElementById('errorMsg');
-    if(!value){err.textContent='Enter your account email address first.';field?.focus();return;}
-    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)){err.textContent='Password reset by email requires the email address linked to your account.';return;}
-    try{await sendPasswordResetEmail(auth,value);err.textContent='Password reset email sent. Open the link in your email to choose a new password, then sign in.';}
-    catch(e){console.error('Password reset:',e);err.textContent=e.code==='auth/user-not-found'?'No account was found for that email address.':'Could not send reset email: '+(e.message||e.code);}
+    try{await reauthenticateWithCredential(user,EmailAuthProvider.credential(user.email,oldPass));await updatePassword(user,newPass);['oldPasswordChange','newPasswordChange','confirmNewPasswordChange'].forEach(id=>document.getElementById(id).value='');status.textContent='Password changed successfully.';toast('Your password was changed.');}
+    catch(e){console.error('Password change:',e);status.textContent=e.code==='auth/wrong-password'||e.code==='auth/invalid-credential'?'Old password is incorrect.':e.code==='auth/requires-recent-login'?'Please sign out and sign in again, then retry.':'Could not change password: '+(e.message||e.code);}
   };
   window.__returnToMoreMenu=false;
   window.backFromMoreMenuContent=()=>{
@@ -1032,7 +1079,6 @@ const firebaseConfig = {
     isSignupMode = !isSignupMode;
     document.getElementById('nameGroup').style.display = isSignupMode ? 'block' : 'none';
     document.getElementById('confirmGroup').style.display = isSignupMode ? 'block' : 'none';
-    document.getElementById('forgotPasswordRow').style.display = isSignupMode ? 'none' : 'block';
     document.getElementById('authSubtitle').textContent = isSignupMode ? "Create your EthioLegacy account" : "Sign in to continue";
     document.getElementById('authSubmit').textContent = isSignupMode ? "Sign up" : "Sign in";
     document.getElementById('switchPrompt').textContent = isSignupMode ? "Already have an account?" : "Don't have an account?";
@@ -1116,22 +1162,61 @@ const firebaseConfig = {
 
         const urlParams = new URLSearchParams(window.location.search);
         const inviterUid = urlParams.get('invite') || localStorage.getItem('ethiolegacy_pending_inviter') || '';
-        // Phase 1: a new member is NOT connected automatically. A trusted
-        // Cloud Function broadcasts a pending request to existing members.
+        if (inviterUid) localStorage.setItem('ethiolegacy_pending_inviter', inviterUid);
+        const validInviterUid = inviterUid && inviterUid !== cred.user.uid ? inviterUid : '';
+        const linkedUsers = validInviterUid ? [validInviterUid] : [];
+
         try {
           await setDoc(doc(db, 'users', cred.user.uid), {
             uid: cred.user.uid,
             email,
             displayName: name,
-            createdAt: serverTimestamp(),
-            registrationSource: inviterUid ? 'invite-link' : 'direct',
-            inviterUid: inviterUid && inviterUid !== cred.user.uid ? inviterUid : null
+            linkedUsers,
+            createdAt: serverTimestamp()
           }, { merge: true });
-          localStorage.removeItem('ethiolegacy_pending_inviter');
-          localStorage.removeItem('ethiolegacy_pending_group');
         } catch (profileError) {
           console.error('Account created, but Firestore profile save failed:', profileError);
           toast('Account created. Profile sync needs a Firestore rules check.');
+        }
+
+        // Publish a registration announcement so existing members can see it in-app.
+        try {
+          await addDoc(collection(db, 'memberAnnouncements'), {
+            userId: cred.user.uid,
+            displayName: name,
+            createdAt: serverTimestamp()
+          });
+        } catch (announcementError) {
+          console.error('New-member announcement failed:', announcementError);
+          toast('Account created, but member notification could not be published. Check Firestore rules.');
+        }
+
+        if (validInviterUid) {
+          try {
+            const inviterProfileRef = doc(db, 'users', validInviterUid);
+            const inviterProfileSnap = await getDoc(inviterProfileRef);
+            const inviterProfile = inviterProfileSnap.exists() ? inviterProfileSnap.data() : {};
+            const inviterName = inviterProfile.displayName || 'EthioLegacy member';
+            // Use merge writes on both sides so the inviter and receiver each get
+            // their own private Chats and Calls contact entry.
+            await setDoc(inviterProfileRef, { linkedUsers: arrayUnion(cred.user.uid) }, { merge: true });
+            await setDoc(doc(db, 'users', cred.user.uid, 'friends', validInviterUid), {
+              uid: validInviterUid, displayName: inviterName, addedAt: serverTimestamp()
+            }, { merge: true });
+            await setDoc(doc(db, 'users', validInviterUid, 'friends', cred.user.uid), {
+              uid: cred.user.uid, displayName: name, email: cred.user.email || email, addedAt: serverTimestamp()
+            }, { merge: true });
+            const invitedGroup = localStorage.getItem('ethiolegacy_pending_group') || 'friend';
+            if (['love','family','friend','classmate'].includes(invitedGroup)) {
+              await setDoc(doc(db,'users',validInviterUid,'specialGroups',invitedGroup,'members',cred.user.uid),{uid:cred.user.uid,displayName:name,email:cred.user.email||email,addedAt:serverTimestamp()},{merge:true});
+              await setDoc(doc(db,'users',cred.user.uid,'specialGroups',invitedGroup,'members',validInviterUid),{uid:validInviterUid,displayName:inviterName,addedAt:serverTimestamp()},{merge:true});
+            }
+            localStorage.removeItem('ethiolegacy_pending_inviter');
+            localStorage.removeItem('ethiolegacy_pending_group');
+          } catch (inviteError) {
+            console.warn('Account created, but invite linking failed:', inviteError);
+            toast('Account created, but contact linking failed. Check Firestore rules for users/{uid}/friends.');
+          }
         }
       } else {
         await signInWithEmailAndPassword(auth, email, pass);
@@ -1165,13 +1250,15 @@ const firebaseConfig = {
     if(localStorage.getItem('ethiolegacy_language_selected')!=='yes') return;
     if (user) {
   currentUser = user;
+  loadSavedNotifications(user);
+  listenForNewMemberNotices(user);
+  listenForMemberRequests(user);
   restoreDeviceContacts();
   
   // Restore the signed-in user's screen immediately after Firebase confirms the session.
   showScreen('homeScreen');
   document.getElementById('sessionRestoreScreen')?.remove();
   loadUsers().catch(e => { console.error('Could not load contacts:', e); });
-  listenForMemberRequests();
   
   // 2. Check if they have an App PIN set
   const savedPin = localStorage.getItem('ethiolegacy_app_pin');
@@ -1185,11 +1272,14 @@ const firebaseConfig = {
   }
       const savedLang=localStorage.getItem('ethiolegacy_language')||'en';const langSelect=document.getElementById('appLanguage');if(langSelect)langSelect.value=savedLang;const loginLang=document.querySelector('.language-row select');if(loginLang)loginLang.value=savedLang;changeLanguage(savedLang);
     } else {
+      if (memberNoticeUnsub) { memberNoticeUnsub(); memberNoticeUnsub = null; }
+      if (memberRequestUnsub) { memberRequestUnsub(); memberRequestUnsub = null; }
       if (friendsLiveUnsub) { friendsLiveUnsub(); friendsLiveUnsub = null; }
-      if (memberRequestsUnsub) { memberRequestsUnsub(); memberRequestsUnsub = null; }
       if(statusLiveUnsub){statusLiveUnsub();statusLiveUnsub=null;}
       if(channelLiveUnsub){channelLiveUnsub();channelLiveUnsub=null;}
       currentUser = null;
+      notifications = [];
+      renderNotifications();
       myFriends = []; allUsers = [];
       showScreen('loginScreen');
       document.getElementById('sessionRestoreScreen')?.remove();
@@ -2093,29 +2183,18 @@ window.saveNewContact = async () => {
       const box = document.getElementById('chatBox');
       box.innerHTML = '';
       snap.docChanges().forEach(change=>{if(change.type==='added'){const m=change.doc.data();if(m.senderId!==currentUser.uid)pushNotice('New message from '+(m.senderName||'member'),m.text||'You received a message.');}});
-      // Mark incoming messages as seen only while this chat is open.
-      // The receiver's UID is stored in readBy so the sender can see read receipts.
-      snap.docs.forEach(messageDoc => {
-        const messageData = messageDoc.data();
-        if (messageData.senderId !== currentUser.uid && !(messageData.readBy || []).includes(currentUser.uid)) {
-          updateDoc(doc(db, 'chats', currentChatId, 'messages', messageDoc.id), {
-            readBy: arrayUnion(currentUser.uid),
-            readAt: serverTimestamp()
-          }).catch(error => console.warn('Could not update message read receipt:', error));
-        }
-      });
       snap.forEach(d => {
   const m = d.data();
   const isMine = m.senderId === currentUser.uid;
-  const hasBeenSeen = isMine && (Array.isArray(m.readBy) ? m.readBy.some(uid => uid !== currentUser.uid) : false);
-  const receiptHtml = isMine ? `<span title="${hasBeenSeen ? 'Seen' : 'Sent'}" aria-label="${hasBeenSeen ? 'Seen' : 'Sent'}" style="font-size:14px;font-weight:800;letter-spacing:-3px;padding-right:3px;color:${hasBeenSeen ? '#34B7F1' : '#8696A0'}">${hasBeenSeen ? '✓✓' : '✓'}</span>` : '';
   const time = m.timestamp ? new Date(m.timestamp.seconds * 1000).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) : '';
   const safeUrl = escapeHTML(m.attachmentUrl || '');
   const safeName = escapeHTML(m.attachmentName || 'Attachment');
   let attachmentHtml = '';
   if (m.attachmentUrl) {
-    if (m.attachmentKind === 'image') attachmentHtml = `<div class="attachment-card"><a href="${safeUrl}" target="_blank" rel="noopener"><img src="${safeUrl}" alt="${safeName}" style="display:block;max-width:220px;max-height:220px;object-fit:contain;border-radius:8px;"><small>📷 ${safeName} · Open image</small></a></div>`;
-    else if (m.attachmentKind === 'video') attachmentHtml = `<div class="attachment-card" style="display:block;"><video src="${safeUrl}" controls playsinline style="display:block;width:100%;max-width:240px;border-radius:8px;"></video><a href="${safeUrl}" download="${safeName}" target="_blank" rel="noopener">⬇️ ${safeName}</a></div>`;
+    const detectedMime = m.attachmentMimeType || m.mimeType || '';
+    const attachmentKind = m.attachmentKind || (detectedMime.startsWith('image/') ? 'image' : (detectedMime.startsWith('video/') ? 'video' : 'file'));
+    if (attachmentKind === 'image') attachmentHtml = `<div class="message-media"><a href="${safeUrl}" target="_blank" rel="noopener"><img src="${safeUrl}" alt="${safeName}" loading="lazy" onerror="this.style.display='none';this.parentElement.insertAdjacentHTML('beforeend','<small>Image failed to load. Check Firebase Storage access.</small>');"></a>${m.text ? '' : `<div class="message-media-caption">${safeName}</div>`}</div>`;
+    else if (attachmentKind === 'video') attachmentHtml = `<div class="message-media"><video src="${safeUrl}" controls playsinline></video><a href="${safeUrl}" download="${safeName}" target="_blank" rel="noopener">⬇️ ${safeName}</a></div>`;
     else if (m.attachmentKind === 'audio') attachmentHtml = `<div class="attachment-card" style="display:block;"><div>🎵 ${safeName}</div><audio src="${safeUrl}" controls style="width:100%;max-width:240px;margin:6px 0;"></audio><a href="${safeUrl}" download="${safeName}" target="_blank" rel="noopener">⬇️ Download audio</a></div>`;
     else attachmentHtml = `<div class="attachment-card"><span style="font-size:26px;">📄</span><div><a href="${safeUrl}" download="${safeName}" target="_blank" rel="noopener">${safeName}</a><small>Tap to download or open</small></div></div>`;
   }
@@ -2125,7 +2204,7 @@ window.saveNewContact = async () => {
     ${!isMine ? `<div class="msg-name">${escapeHTML(m.senderName||'Member')}</div>` : ''}
     ${m.text ? `<div>${escapeHTML(m.text)}</div>` : ''}
     ${attachmentHtml}
-    <div style="display:flex;align-items:center;justify-content:flex-end;gap:10px;font-size:10px;color:#999;margin-top:4px;"><button type="button" title="Save to Starred" aria-label="Save message to Starred" onclick="event.stopPropagation();toggleStarredMessage('${d.id}', ${JSON.stringify(m.text||'')}, ${JSON.stringify(m.attachmentName||'')}, '${escapeHTML(currentChatId)}')" style="border:0;background:transparent;color:#b58b00;padding:2px 5px;font-size:15px;cursor:pointer">☆</button><span>${time}</span>${receiptHtml}</div>
+    <div style="display:flex;align-items:center;justify-content:flex-end;gap:10px;font-size:10px;color:#999;margin-top:4px;"><button type="button" title="Save to Starred" aria-label="Save message to Starred" onclick="event.stopPropagation();toggleStarredMessage('${d.id}', ${JSON.stringify(m.text||'')}, ${JSON.stringify(m.attachmentName||'')}, '${escapeHTML(currentChatId)}')" style="border:0;background:transparent;color:#b58b00;padding:2px 5px;font-size:15px;cursor:pointer">☆</button><span>${time}</span></div>
   </div>`;
 });
       updateMessageSelectionBar();
@@ -2231,28 +2310,39 @@ window.saveNewContact = async () => {
     });
   };
   window.handleFileAttach = async (event) => {
-  const file = event.target.files?.[0];
-  if (!file || !currentUser || !currentChatId) return;
-  if (file.size > 25 * 1024 * 1024) return toast('File too large (max 25MB).');
-  try {
-    toast('Uploading...');
-    const path = `chatFiles/${currentChatId}/${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g,'_')}`;
-    const storageRef = ref(storage, path);
-    await uploadBytes(storageRef, file);
-    const url = await getDownloadURL(storageRef);
-
-    let kind = 'file';
-    if (file.type.startsWith('image/')) kind = 'image';
-    else if (file.type.startsWith('video/')) kind = 'video';
-    else if (file.type.startsWith('audio/')) kind = 'audio';
-
-    await addDoc(collection(db, "chats", currentChatId, "messages"), {
-      senderId: currentUser.uid, senderName: currentUser.displayName, text: '',
-      attachmentUrl: url, attachmentKind: kind, attachmentName: file.name, storagePath: path, attachmentSize: file.size, timestamp: serverTimestamp()
-    });
-    event.target.value = '';
-  } catch (e) { console.error('Chat attachment upload failed:', e); toast('Upload failed. Check Firebase Storage rules and internet connection.'); }
-  finally { event.target.value = ''; }
+  const picker = event.target;
+  const files = Array.from(picker.files || []);
+  if (!files.length) return;
+  if (!currentUser || !currentChatId) { toast('Open a chat before attaching files.'); picker.value=''; return; }
+  // Process every selected file (the Gallery picker supports multiple selections).
+  for (const file of files) {
+    if (file.size > 25 * 1024 * 1024) { toast(`${file.name} is too large. Maximum size is 25MB.`); continue; }
+    try {
+      toast(`Uploading ${file.name}…`);
+      const safeFileName = file.name.replace(/[^a-zA-Z0-9._-]/g,'_');
+      const path = `chatFiles/${currentChatId}/${currentUser.uid}_${Date.now()}_${safeFileName}`;
+      const storageRef = ref(storage, path);
+      const metadata = file.type ? { contentType: file.type } : undefined;
+      await uploadBytes(storageRef, file, metadata);
+      const url = await getDownloadURL(storageRef);
+      let kind = 'file';
+      if (file.type.startsWith('image/')) kind = 'image';
+      else if (file.type.startsWith('video/')) kind = 'video';
+      else if (file.type.startsWith('audio/')) kind = 'audio';
+      await addDoc(collection(db, 'chats', currentChatId, 'messages'), {
+        senderId: currentUser.uid,
+        senderName: currentUser.displayName || 'Member',
+        text: '', attachmentUrl: url, attachmentKind: kind,
+        attachmentName: file.name, storagePath: path, attachmentSize: file.size,
+        attachmentMimeType: file.type || 'application/octet-stream',
+        timestamp: serverTimestamp()
+      });
+    } catch (e) {
+      console.error('Chat attachment upload failed:', file.name, e);
+      toast(`Could not send ${file.name}. Check Firebase Storage and Firestore rules, then try again.`);
+    }
+  }
+  picker.value = '';
 };
 
 
@@ -2331,7 +2421,8 @@ window.saveNewContact = async () => {
   function formatVoiceTime(ms){const sec=Math.floor(ms/1000);return String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');}
   function updateVoiceTimer(){const el=document.getElementById('voiceRecordTimer');if(el)el.textContent=formatVoiceTime(voiceElapsedMs());}
   function showVoiceControls(show){const panel=document.getElementById('voiceRecordControls');if(panel)panel.style.display=show?'flex':'none';}
-  function resetVoiceUi(){clearTimeout(voiceStopTimer);clearInterval(voiceTickTimer);showVoiceControls(false);voicePausedMs=0;voicePauseAt=0;voiceDiscard=false;voiceStream?.getTracks().forEach(t=>t.stop());voiceStream=null;voiceRecorder=null;const b=document.getElementById('voiceRecordBtn');if(b)b.textContent='🎙️';}
+  function scheduleVoiceLimit(){clearTimeout(voiceStopTimer);const remaining=Math.max(0,120000-voiceElapsedMs());voiceStopTimer=setTimeout(()=>{if(voiceRecorder?.state==='recording')finishVoiceRecording();},remaining);}
+  function resetVoiceUi(){clearTimeout(voiceStopTimer);clearInterval(voiceTickTimer);showVoiceControls(false);voicePausedMs=0;voicePauseAt=0;voiceDiscard=false;voiceStream?.getTracks().forEach(t=>t.stop());voiceStream=null;voiceRecorder=null;const timer=document.getElementById('voiceRecordTimer');if(timer)timer.textContent='00:00';const pauseBtn=document.getElementById('voicePauseResumeBtn');if(pauseBtn)pauseBtn.textContent='⏸ Pause';const b=document.getElementById('voiceRecordBtn');if(b)b.textContent='🎙️';}
   window.toggleVoiceRecording = async () => {
     if(voiceRecorder){if(voiceRecorder.state==='recording')return finishVoiceRecording();if(voiceRecorder.state==='paused')return finishVoiceRecording();}
     if(!currentUser||!currentChatId)return toast('Open a chat first.');
@@ -2359,14 +2450,14 @@ window.saveNewContact = async () => {
       voiceRecorder.start(500);showVoiceControls(true);updateVoiceTimer();voiceTickTimer=setInterval(updateVoiceTimer,250);
       const b=document.getElementById('voiceRecordBtn');if(b)b.textContent='●';
       toast('Recording… Pause, resume, send, or delete below. Max 2 minutes.');
-      voiceStopTimer=setTimeout(()=>{if(voiceRecorder&&(voiceRecorder.state==='recording'||voiceRecorder.state==='paused'))finishVoiceRecording();},120000);
+      scheduleVoiceLimit();
     }catch(e){console.error(e);voiceStream?.getTracks().forEach(t=>t.stop());voiceStream=null;toast('Microphone permission is required to record voice messages.');}
   };
   window.pauseResumeVoiceRecording=()=>{
     if(!voiceRecorder)return;
     const btn=document.getElementById('voicePauseResumeBtn');
-    if(voiceRecorder.state==='recording'){voiceRecorder.pause();voicePauseAt=Date.now();if(btn)btn.textContent='▶ Resume';toast('Recording paused.');}
-    else if(voiceRecorder.state==='paused'){voicePausedMs+=Date.now()-voicePauseAt;voicePauseAt=0;voiceRecorder.resume();if(btn)btn.textContent='⏸ Pause';toast('Recording resumed.');}
+    if(voiceRecorder.state==='recording'){voiceRecorder.pause();voicePauseAt=Date.now();clearTimeout(voiceStopTimer);if(btn)btn.textContent='▶ Resume';toast('Recording paused.');}
+    else if(voiceRecorder.state==='paused'){voicePausedMs+=Date.now()-voicePauseAt;voicePauseAt=0;voiceRecorder.resume();if(btn)btn.textContent='⏸ Pause';scheduleVoiceLimit();toast('Recording resumed.');}
     updateVoiceTimer();
   };
   window.finishVoiceRecording=()=>{if(voiceRecorder&&(voiceRecorder.state==='recording'||voiceRecorder.state==='paused'))voiceRecorder.stop();};
@@ -2402,24 +2493,32 @@ window.saveNewContact = async () => {
   let remoteDescriptionReady = false;
   let pendingRemoteCandidates = [];
   let endingCall = false;
+  let outgoingNoAnswerTimer = null;
+  let callConnectedAt = null;
+  let callConnectionRecorded = false;
 
   let callTimerInterval = null, callSeconds = 0;
-  function startCallTimer() {
-    stopCallTimer(); callSeconds = 0;
+  function startCallTimer(startedAt = Date.now()) {
+    if (callTimerInterval) clearInterval(callTimerInterval);
+    callConnectedAt = typeof startedAt === 'number' ? startedAt : Date.now();
     const el = document.getElementById('callTimer');
-    if (el) { el.style.display = 'block'; el.textContent = '00:00'; }
-    callTimerInterval = setInterval(() => {
-      callSeconds++;
+    const tick = () => {
+      callSeconds = Math.max(0, Math.floor((Date.now() - callConnectedAt) / 1000));
       const mins = String(Math.floor(callSeconds / 60)).padStart(2, '0');
       const secs = String(callSeconds % 60).padStart(2, '0');
-      if (el) el.textContent = `${mins}:${secs}`;
-    }, 1000);
+      if (el) { el.style.display = 'block'; el.textContent = `${mins}:${secs}`; }
+    };
+    tick(); callTimerInterval = setInterval(tick, 500);
   }
   function stopCallTimer() {
     if (callTimerInterval) clearInterval(callTimerInterval);
-    callTimerInterval = null;
+    callTimerInterval = null; callConnectedAt = null; callSeconds = 0;
     const el = document.getElementById('callTimer');
     if (el) el.style.display = 'none';
+  }
+  function clearNoAnswerTimer() {
+    if (outgoingNoAnswerTimer) clearTimeout(outgoingNoAnswerTimer);
+    outgoingNoAnswerTimer = null;
   }
 
   let ringAudioContext = null, ringTimer = null;
@@ -2458,11 +2557,10 @@ window.saveNewContact = async () => {
       // `ideal` keeps older Android browsers from rejecting unsupported constraints.
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
-          echoCancellation: { ideal: true },
-          noiseSuppression: { ideal: true },
-          autoGainControl: { ideal: true },
-          channelCount: { ideal: 1 },
-          sampleRate: { ideal: 48000 }
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          channelCount: { ideal: 1 }
         },
         video: video ? { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24, max: 30 } } : false
       });
@@ -2508,7 +2606,7 @@ window.saveNewContact = async () => {
       const remote = document.getElementById('remoteVideo');
       if (remote) {
         remote.srcObject = event.streams?.[0] || new MediaStream([event.track]);
-        remote.muted = false;
+        remote.muted = false; remote.autoplay = true; remote.playsInline = true; remote.volume = 1;
         try { await remote.play(); } catch (e) { console.warn('Remote playback needs user interaction', e); }
       }
     };
@@ -2517,8 +2615,12 @@ window.saveNewContact = async () => {
       const state = pc.connectionState;
       const status = document.getElementById('activeCallStatus');
       if (state === 'connected') {
-        stopRingtone(); if (status) status.textContent = 'Connected';
+        stopRingtone(); clearNoAnswerTimer(); if (status) status.textContent = 'Connected';
         if (!callTimerInterval) startCallTimer();
+        if (!callConnectionRecorded && currentCallDocId) {
+          callConnectionRecorded = true;
+          setDoc(doc(db, 'calls', currentCallDocId), { status: 'active', connectedAt: serverTimestamp() }, { merge: true }).catch(e => console.warn('Could not save call connection time', e));
+        }
       } else if (state === 'connecting') {
         if (status) status.textContent = 'Connecting…';
       } else if (state === 'failed') {
@@ -2575,7 +2677,7 @@ window.saveNewContact = async () => {
       attachPeerHandlers(isVideo);
 
       const callDoc = doc(collection(db, 'calls'));
-      currentCallDocId = callDoc.id;
+      currentCallDocId = callDoc.id; callConnectionRecorded = false;
       const offerCandidates = collection(callDoc, 'offerCandidates');
       const answerCandidates = collection(callDoc, 'answerCandidates');
       pc.onicecandidate = (event) => {
@@ -2597,6 +2699,15 @@ window.saveNewContact = async () => {
       document.querySelector('#activeCallModal .call-avatar-wrap').style.display = isVideo ? 'none' : 'grid';
       document.getElementById('activeCallModal').classList.add('active');
       playRingtone('outgoing');
+      clearNoAnswerTimer();
+      outgoingNoAnswerTimer = setTimeout(async () => {
+        if (currentCallDocId === callDoc.id && !callTimerInterval) {
+          stopRingtone();
+          await setDoc(callDoc, { status: 'missed', endedAt: serverTimestamp() }, { merge: true }).catch(e => console.warn('Could not mark unanswered call', e));
+          toast('No answer. The call has ended.');
+          await window.endCall(true);
+        }
+      }, 45000);
 
       unsubscribeCall = onSnapshot(callDoc, async (snap) => {
         const data = snap.data(); if (!data) return;
@@ -2609,7 +2720,7 @@ window.saveNewContact = async () => {
             document.getElementById('activeAvatar')?.classList.remove('ringing');
           } catch(e) { callError('Could not establish the call.', e); }
         }
-        if (data.status === 'ended' && !endingCall) window.endCall(true);
+        if ((data.status === 'ended' || data.status === 'missed' || data.status === 'rejected') && !endingCall) window.endCall(true);
       }, e => callError('Call signalling error. Check Firestore rules and index.', e));
 
       candidateUnsubs.push(onSnapshot(answerCandidates, snap => {
@@ -2659,6 +2770,7 @@ window.saveNewContact = async () => {
       const callData = snap.data();
       if (callData.status !== 'ringing' || !callData.offer) throw new Error('This call is no longer ringing.');
       const isVideo = forceVideo || callData.type === 'video';
+      callConnectionRecorded = false;
       localStream = await setupMedia(isVideo);
       pc = new RTCPeerConnection(servers);
       remoteDescriptionReady = false; pendingRemoteCandidates = [];
@@ -2706,10 +2818,10 @@ window.saveNewContact = async () => {
   window.endCall = async (remoteEnded = false) => {
     if (endingCall) return;
     endingCall = true;
-    stopRingtone(); stopCallTimer();
+    stopRingtone(); clearNoAnswerTimer(); stopCallTimer();
     document.getElementById('incomingCallModal').classList.remove('active');
     const id = currentCallDocId;
-    currentCallDocId = null;
+    currentCallDocId = null; callConnectionRecorded = false;
     clearCallListeners();
     if (pc) { try { pc.ontrack = null; pc.onicecandidate = null; pc.close(); } catch(e) {} pc = null; }
     if (localStream) { localStream.getTracks().forEach(track => track.stop()); localStream = null; }
@@ -2913,8 +3025,26 @@ window.saveNewContact = async () => {
     },e=>{console.error(e);box.innerHTML='<div class="empty-state">Channels could not load. Check Firestore rules.</div>';});
   }
   function loadUpdates(){loadStatuses();loadChannels();}
-  window.toggleHeaderMoreMenu=()=>document.getElementById('headerMoreMenu')?.classList.toggle('open');
-  window.closeHeaderMoreMenu=()=>document.getElementById('headerMoreMenu')?.classList.remove('open');
+  window.toggleHeaderMoreMenu=()=>{
+    const menu=document.getElementById('headerMoreMenu');
+    const trigger=document.querySelector('.header-more-trigger');
+    if(!menu)return;
+    const opening=!menu.classList.contains('open');
+    menu.classList.toggle('open',opening);
+    if(trigger)trigger.setAttribute('aria-expanded',String(opening));
+  };
+  window.closeHeaderMoreMenu=()=>{
+    document.getElementById('headerMoreMenu')?.classList.remove('open');
+    document.querySelector('.header-more-trigger')?.setAttribute('aria-expanded','false');
+  };
+  window.menuNotifications=()=>{
+    closeHeaderMoreMenu();
+    if(!currentUser){toast('Please sign in first.');return;}
+    const panel=document.getElementById('notificationPanel');
+    if(!panel){toast('Notifications panel is missing.');return;}
+    panel.classList.add('open');
+    renderNotifications();
+  };
   window.menuNewGroup=()=>{
     window.__returnToMoreMenu=true;
     closeHeaderMoreMenu();
