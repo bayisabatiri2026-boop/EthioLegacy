@@ -857,7 +857,7 @@ const firebaseConfig = {
         }
       });
       notifications=notifications.slice(0,60);saveNotifications();renderNotifications();
-    },err=>{console.error('Member request listener:',err);toast('Member requests could not load. Check Firestore Rules.');});
+    },err=>{console.error('Member request listener failed:',{code:err?.code,message:err?.message,error:err}); if(err?.code==='failed-precondition'){toast('Member requests need a Firestore index. Deploy firestore.indexes.json.');}else if(err?.code==='permission-denied'){toast('Member requests access denied. Check memberRequests Firestore Rules.');}else{toast('Member requests could not load. Check your Firebase connection and configuration.');}});
   }
   window.respondToMemberRequest=async(requestId,decision)=>{
     if(!currentUser)return toast('Please sign in again.');
